@@ -66,6 +66,11 @@ dev = [
 notebook = [
     "ipykernel>=6.29",
 ]
+train = [
+    "bitsandbytes>=0.50.2 ; sys_platform == 'linux'",
+    "matplotlib>=3.11.2",
+    "peft>=0.22.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -82,7 +87,7 @@ select = ["E", "F", "I", "B", "UP"]
 strict = true
 ignore_missing_imports = true
 # google-auth ships without type hints
-untyped_calls_exclude = ["google", "pymupdf"]
+untyped_calls_exclude = ["google", "pymupdf", "transformers", "peft"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
