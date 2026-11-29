@@ -28,6 +28,7 @@ from steel_slag_slm.data import drive_storage
 from steel_slag_slm.evaluation.retrieval_metrics import contains_value
 from steel_slag_slm.llm.costs import estimate_cost_usd
 from steel_slag_slm.llm.prompts import PromptTemplate
+from steel_slag_slm.pipelines.run_summary import count_lines
 from steel_slag_slm.rag.chunking import passage_for_reranking, text_without_description
 from steel_slag_slm.schemas import Chunk, ChunkKind, SearchQuestion
 
@@ -254,3 +255,43 @@ def _training_question(
         passage=passage_for_reranking(chunk),
         prompt_version=prompt.version,
     )
+
+
+_PAPER_OUTCOMES = (
+    ("papers_asked", "asked in this run"),
+    ("papers_already_done", "already have questions"),
+    ("papers_in_test_corpora", "in a retrieval test corpus, never used"),
+    ("papers_without_title", "skipped: no title in the index"),
+)
+_PASSAGE_OUTCOMES = (
+    ("written", "question kept"),
+    ("nothing_to_ask", "nothing worth asking"),
+    ("answer_not_in_passage", "dropped: answer not printed in the passage"),
+    ("answer_in_question", "dropped: question gives the answer away"),
+    ("no_answer", "dropped: malformed or late Gemini answer"),
+    ("failed", "failed: Gemini error"),
+)
+
+
+def format_question_summary(report: QuestionWritingReport, chunks: Sequence[Chunk]) -> str:
+    """Summarize a run for the terminal and the Actions page; zero counts are left out."""
+    tables = [chunk for chunk in chunks if chunk.kind == "table"]
+    described = sum(1 for chunk in tables if chunk.description_lines)
+    splits = Counter(question.split for question in report.questions)
+    kinds = Counter(question.kind for question in report.questions)
+    lines = [
+        "Reranker training questions",
+        f"  {len(report.questions)} saved: train {splits['train']}, dev {splits['dev']}; "
+        f"table {kinds['table']}, figure {kinds['figure']}, text {kinds['text']}",
+        f"  Table chunks in the index with a description: {described} of {len(tables)}",
+        "Papers:",
+        *count_lines(report.outcomes, _PAPER_OUTCOMES),
+        "Passages:",
+        *count_lines(report.outcomes, _PASSAGE_OUTCOMES),
+        f"Gemini cost: about ${report.spent_usd:.2f}",
+    ]
+    if tables and not described:
+        lines.append("Warning: no table chunk has a description; rebuild the index first")
+    if report.stop_reason is not None:
+        lines.append(f"Stopped early: {report.stop_reason}; rerun to continue")
+    return "\n".join(lines)

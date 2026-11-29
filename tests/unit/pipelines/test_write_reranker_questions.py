@@ -176,3 +176,21 @@ def test_run_stops_when_every_gemini_call_of_a_batch_fails(
 def test_run_rejects_a_max_papers_below_one(tmp_path: Path, fake_drive: Any) -> None:
     with pytest.raises(ValueError, match="max_papers"):
         _run(tmp_path, _paper("W1"), max_papers=0)
+
+
+def test_summary_counts_splits_and_warns_when_the_index_has_no_descriptions() -> None:
+    question = pipeline.TrainingQuestion("W1", 1, "table", "dev", "q", "45.2", "p", 3)
+    report = pipeline.QuestionWritingReport([question], spent_usd=0.5, stop_reason="budget")
+    report.outcomes.update({"papers_asked": 1, "written": 1})
+    undescribed = [Chunk("W1", "table", "", TABLE, 1)]
+
+    summary = pipeline.format_question_summary(report, _paper("W1"))
+    warned = pipeline.format_question_summary(report, undescribed)
+
+    assert "1 saved: train 0, dev 1; table 1, figure 0, text 0" in summary
+    assert "with a description: 1 of 1" in summary
+    assert "      1  question kept" in summary
+    assert "Gemini cost: about $0.50" in summary
+    assert "Stopped early: budget; rerun to continue" in summary
+    assert "Warning" not in summary
+    assert "Warning: no table chunk has a description" in warned
