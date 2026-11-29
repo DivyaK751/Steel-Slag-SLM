@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import subprocess
 import textwrap
 from collections.abc import Callable
@@ -20,6 +21,7 @@ from steel_slag_slm.agents.answer_writer import TextModel, unknown_citations, wr
 from steel_slag_slm.agents.data_extractor import build_data_extractor_agent
 from steel_slag_slm.agents.extraction_judge import build_adjudicator_agent, build_judge_agent
 from steel_slag_slm.agents.figure_reader import build_figure_reader_agent
+from steel_slag_slm.agents.paper_qa_writer import build_paper_qa_agent
 from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
@@ -42,6 +44,7 @@ from steel_slag_slm.config import (
     load_figure_reading_settings,
     load_gcp_settings,
     load_llm_gateway_settings,
+    load_paper_qa_settings,
     load_pdf_parsing_settings,
     load_retrieval_eval_set,
     load_screening_settings,
@@ -108,6 +111,7 @@ from steel_slag_slm.pipelines.extract_data import load_parsed_paper, run_data_ex
 from steel_slag_slm.pipelines.extract_figures import collect_pdf_paths, run_figure_extraction
 from steel_slag_slm.pipelines.fetch_papers import run_fetch
 from steel_slag_slm.pipelines.fill_abstracts import run_fill_abstracts
+from steel_slag_slm.pipelines.generate_paper_qa import format_paper_qa_summary, run_paper_qa
 from steel_slag_slm.pipelines.judge_extraction import adjudicate_run, judge_run
 from steel_slag_slm.pipelines.paper_selection import select_papers
 from steel_slag_slm.pipelines.parse_pdfs import format_parse_summary, run_pdf_parsing
@@ -557,6 +561,91 @@ def describe_tables() -> None:
     missing = report.outcomes["tables_missing"]
     if args.check and (missing or report.outcomes["retired_rows_left"]):
         raise SystemExit(f"Not complete: {missing} table(s) still without a description")
+
+
+def generate_paper_qa() -> None:
+    """Write fine-tuning question-answer pairs from parsed papers with Gemini."""
+    parser = argparse.ArgumentParser(description=generate_paper_qa.__doc__)
+    parser.add_argument("--paper-ids", nargs="+", default=None, help="only these papers")
+    parser.add_argument(
+        "--max-papers",
+        type=int,
+        default=None,
+        help="write at most this many papers not done yet, in ID order (default: all)",
+    )
+    parser.add_argument(
+        "--shard",
+        default="1/1",
+        help="K/N: take every N-th paper starting at the K-th, to split the corpus across "
+        "N terminals (default: 1/1, every paper)",
+    )
+    parser.add_argument(
+        "--concurrency",
+        type=int,
+        default=None,
+        help="papers sent to Gemini at once (default: paper_qa.max_concurrency)",
+    )
+    parser.add_argument(
+        "--max-gemini-usd",
+        type=float,
+        default=None,
+        help="stop once this run's estimated cost reaches this (default: paper_qa.max_run_usd)",
+    )
+    parser.add_argument("--out-dir", type=Path, default=None, help="default: paper_qa.output_dir")
+    parser.add_argument("--parsed-folder", default=None, help="default: the configured one")
+    args = parser.parse_args()
+    shard = _parse_shard(parser, args.shard)
+    for flag, value in (
+        ("--max-papers", args.max_papers),
+        ("--concurrency", args.concurrency),
+        ("--max-gemini-usd", args.max_gemini_usd),
+    ):
+        if value is not None and value <= 0:
+            parser.error(f"{flag} must be greater than zero")
+    _setup_logging()
+    _quiet_gemini_logs()
+
+    gcp = load_gcp_settings()
+    settings = load_paper_qa_settings()
+    if args.concurrency is not None:
+        settings = settings.model_copy(update={"max_concurrency": args.concurrency})
+    drive_service, parsed_folder_id = connect_to_parsed_folder(args.parsed_folder)
+    titles = list_paper_titles(drive_service, load_drive_connection_settings().folder_id)
+    if gcp.credentials_file:
+        # Set only after Drive signs in, as in describe-tables: Gemini uses ADC
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(gcp.credentials_file)
+    prompt = load_prompt(settings.prompt_name)
+    out_dir = args.out_dir or settings.output_dir
+    try:
+        report = run_paper_qa(
+            drive_service,
+            parsed_folder_id,
+            load_pdf_parsing_settings().index_file_name,
+            build_runner(build_paper_qa_agent(settings, prompt)),
+            prompt,
+            settings,
+            out_dir,
+            paper_ids=args.paper_ids,
+            max_papers=args.max_papers,
+            shard=shard,
+            max_run_usd=(
+                args.max_gemini_usd if args.max_gemini_usd is not None else settings.max_run_usd
+            ),
+            titles=titles,
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    print(format_paper_qa_summary(report, out_dir))
+    if report.outcomes["failed"]:
+        raise SystemExit(f"{report.outcomes['failed']} paper(s) failed; rerun to retry them")
+
+
+def _parse_shard(parser: argparse.ArgumentParser, text: str) -> tuple[int, int]:
+    """Read "K/N" (1 <= K <= N), or stop with a usage error."""
+    match = re.fullmatch(r"(\d+)/(\d+)", text.strip())
+    if match is None or not 1 <= int(match.group(1)) <= int(match.group(2)):
+        parser.error("--shard must look like K/N with 1 <= K <= N, e.g. 2/4")
+    return int(match.group(1)), int(match.group(2))
 
 
 def export_parsed() -> None:
