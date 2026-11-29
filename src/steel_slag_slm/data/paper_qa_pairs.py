@@ -32,19 +32,6 @@ def _numbers(text: str) -> set[str]:
     return {number.replace(",", ".") for number in _STANDALONE_NUMBER.findall(text)}
 
 
-def needs_generalizing(pair: dict[str, Any]) -> bool:
-    """Return True for a real paper-specific pair its evidence can't be shown with.
-
-    These are rewritten as general knowledge: their answer has numbers the evidence lacks,
-    or the evidence is not in English.
-    """
-    return (
-        pair["scope"] == "paper_specific"
-        and evidence_was_found(pair)
-        and (evidence_is_foreign(pair) or not numbers_are_backed(pair))
-    )
-
-
 def has_standalone_numbers(text: str) -> bool:
     """Return True if text holds a number outside a chemical formula, e.g. "42.5 MPa"."""
     return _STANDALONE_NUMBER.search(text) is not None

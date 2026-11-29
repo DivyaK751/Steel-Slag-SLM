@@ -21,7 +21,7 @@ from steel_slag_slm.agents.answer_writer import TextModel, unknown_citations, wr
 from steel_slag_slm.agents.data_extractor import build_data_extractor_agent
 from steel_slag_slm.agents.extraction_judge import build_adjudicator_agent, build_judge_agent
 from steel_slag_slm.agents.figure_reader import build_figure_reader_agent
-from steel_slag_slm.agents.paper_qa_writer import build_paper_qa_agent, build_qa_generalizer_agent
+from steel_slag_slm.agents.paper_qa_writer import build_paper_qa_agent
 from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
@@ -44,7 +44,6 @@ from steel_slag_slm.config import (
     load_figure_reading_settings,
     load_gcp_settings,
     load_llm_gateway_settings,
-    load_paper_qa_general_settings,
     load_paper_qa_settings,
     load_pdf_parsing_settings,
     load_retrieval_eval_set,
@@ -117,10 +116,6 @@ from steel_slag_slm.pipelines.extract_data import load_parsed_paper, run_data_ex
 from steel_slag_slm.pipelines.extract_figures import collect_pdf_paths, run_figure_extraction
 from steel_slag_slm.pipelines.fetch_papers import run_fetch
 from steel_slag_slm.pipelines.fill_abstracts import run_fill_abstracts
-from steel_slag_slm.pipelines.generalize_paper_qa import (
-    format_generalize_summary,
-    run_generalize_paper_qa,
-)
 from steel_slag_slm.pipelines.generate_paper_qa import format_paper_qa_summary, run_paper_qa
 from steel_slag_slm.pipelines.judge_extraction import adjudicate_run, judge_run
 from steel_slag_slm.pipelines.paper_selection import select_papers
@@ -648,68 +643,6 @@ def generate_paper_qa() -> None:
     except ValueError as error:
         parser.error(str(error))
     print(format_paper_qa_summary(report, out_dir))
-    if report.outcomes["failed"]:
-        raise SystemExit(f"{report.outcomes['failed']} paper(s) failed; rerun to retry them")
-
-
-def generalize_paper_qa() -> None:
-    """Rewrite paper-specific Q&A pairs as general knowledge, without the study's values."""
-    parser = argparse.ArgumentParser(description=generalize_paper_qa.__doc__)
-    parser.add_argument("--paper-ids", nargs="+", default=None, help="only these papers")
-    parser.add_argument(
-        "--max-papers", type=int, default=None, help="rewrite at most this many papers not done yet"
-    )
-    parser.add_argument(
-        "--concurrency",
-        type=int,
-        default=None,
-        help="papers sent to Gemini at once (default: paper_qa_general.max_concurrency)",
-    )
-    parser.add_argument(
-        "--max-gemini-usd",
-        type=float,
-        default=None,
-        help="stop once this run's estimated cost reaches this (default: "
-        "paper_qa_general.max_run_usd)",
-    )
-    parser.add_argument(
-        "--out-dir", type=Path, default=None, help="default: paper_qa_general.output_dir"
-    )
-    args = parser.parse_args()
-    for flag, value in (
-        ("--max-papers", args.max_papers),
-        ("--concurrency", args.concurrency),
-        ("--max-gemini-usd", args.max_gemini_usd),
-    ):
-        if value is not None and value <= 0:
-            parser.error(f"{flag} must be greater than zero")
-    _setup_logging()
-    _quiet_gemini_logs()
-    logging.getLogger("google_adk").setLevel(logging.CRITICAL)  # one log line per paper instead
-
-    gcp = load_gcp_settings()
-    if gcp.credentials_file:
-        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(gcp.credentials_file)
-    settings = load_paper_qa_general_settings()
-    if args.concurrency is not None:
-        settings = settings.model_copy(update={"max_concurrency": args.concurrency})
-    prompt = load_prompt(settings.prompt_name)
-    out_dir = args.out_dir or settings.output_dir
-    try:
-        report = run_generalize_paper_qa(
-            build_runner(build_qa_generalizer_agent(settings, prompt)),
-            prompt,
-            settings,
-            out_dir,
-            paper_ids=args.paper_ids,
-            max_papers=args.max_papers,
-            max_run_usd=(
-                args.max_gemini_usd if args.max_gemini_usd is not None else settings.max_run_usd
-            ),
-        )
-    except ValueError as error:
-        parser.error(str(error))
-    print(format_generalize_summary(report, out_dir))
     if report.outcomes["failed"]:
         raise SystemExit(f"{report.outcomes['failed']} paper(s) failed; rerun to retry them")
 

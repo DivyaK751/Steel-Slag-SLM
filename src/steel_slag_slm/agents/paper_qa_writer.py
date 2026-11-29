@@ -1,5 +1,4 @@
-"""Write question-answer pairs from one parsed paper with Gemini, for fine-tuning the SLM,
-and rewrite paper-specific pairs as general knowledge."""
+"""Write question-answer pairs from one parsed paper with Gemini, for fine-tuning the SLM."""
 
 import re
 import unicodedata
@@ -12,12 +11,11 @@ from steel_slag_slm.agents.runner import (
     build_structured_agent,
     run_structured_with_retry,
 )
-from steel_slag_slm.config import PaperQaGeneralSettings, PaperQaSettings
+from steel_slag_slm.config import PaperQaSettings
 from steel_slag_slm.llm.prompts import PromptTemplate
-from steel_slag_slm.schemas import GeneralizedPairSet, PaperQuestionSet
+from steel_slag_slm.schemas import PaperQuestionSet
 
 AGENT_NAME = "paper_qa_writer"
-GENERALIZER_NAME = "paper_qa_generalizer"
 # Markdown marks and table pipes Gemini may drop or keep when it copies a passage
 _MARKUP = re.compile(r"[|*_#`]")
 _DASHES = str.maketrans({"–": "-", "—": "-", "−": "-", "‐": "-"})
@@ -42,28 +40,6 @@ async def write_paper_qa(
     """
     message = prompt.render_input(**fields)
     return await run_structured_with_retry(runner, message, PaperQuestionSet, timeout_s)
-
-
-def build_qa_generalizer_agent(
-    settings: PaperQaGeneralSettings, prompt: PromptTemplate
-) -> LlmAgent:
-    """Create the agent that rewrites paper-specific pairs as general knowledge."""
-    return build_structured_agent(
-        GENERALIZER_NAME, settings, prompt.instruction, GeneralizedPairSet
-    )
-
-
-async def generalize_paper_qa(
-    runner: Runner, prompt: PromptTemplate, fields: dict[str, str], timeout_s: float
-) -> StructuredAnswer[GeneralizedPairSet]:
-    """Ask Gemini to rewrite one paper's pairs; fields fill the prompt's variables.
-
-    Raises:
-        AgentOutputError: If no attempt gives a valid answer; usage counts every attempt.
-        TimeoutError: If the last attempt took longer than timeout_s.
-    """
-    message = prompt.render_input(**fields)
-    return await run_structured_with_retry(runner, message, GeneralizedPairSet, timeout_s)
 
 
 def normalize_passage(text: str) -> str:

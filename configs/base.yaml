@@ -470,7 +470,8 @@ paper_qa:
   max_questions: 20
   # About 50k tokens; longer papers (books, theses) are cut here
   max_paper_chars: 200000
-  output_dir: data/interim/paper_qa
+  # v1 pairs (data/interim/paper_qa) trained poorly; kept for comparison only
+  output_dir: data/interim/paper_qa_v2
   # generate-paper-qa stops calling Gemini once a run's estimated cost reaches this (US$);
   # a rerun continues with the papers not done yet. Override with --max-gemini-usd
   max_run_usd: 10
@@ -479,24 +480,8 @@ paper_qa:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
 
-paper_qa_general:
-  prompt_name: generalize_paper_qa
-  model: null  # null = use llm.model
-  # Rewriting short pairs is light work
-  thinking_level: low
-  max_concurrency: 6
-  call_timeout_s: 180
-  qa_dir: data/interim/paper_qa
-  output_dir: data/interim/paper_qa_general
-  # About $0.005 per paper; a rerun continues with the papers not done yet
-  max_run_usd: 10
-  prices:
-    input_usd_per_million: 0.75
-    output_usd_per_million: 3.75
-
 sft_dataset:
-  qa_dir: data/interim/paper_qa
-  general_dir: data/interim/paper_qa_general
+  qa_dir: data/interim/paper_qa_v2
   output_dir: data/processed/sft
   prompt_name: sft_answer
   # Split by paper: about 48 papers each for val (loss curve) and test (final scores)

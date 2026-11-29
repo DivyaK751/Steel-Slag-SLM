@@ -613,21 +613,6 @@ class PaperQuestionSet(BaseModel):
     questions: list[PaperQuestion] = Field(default_factory=list)
 
 
-class GeneralizedPair(BaseModel):
-    """One paper-specific pair rewritten as general knowledge, or skipped."""
-
-    index: int  # the pair's position in its paper's questions
-    keep: bool  # False when nothing general is left without the study's values
-    question: str = ""
-    answer: str = ""
-
-
-class GeneralizedPairSet(BaseModel):
-    """The rewrites of one paper's pairs."""
-
-    pairs: list[GeneralizedPair] = Field(default_factory=list)
-
-
 class ChatMessage(BaseModel):
     """One turn of a chat example."""
 
@@ -638,13 +623,11 @@ class ChatMessage(BaseModel):
 class SftExample(BaseModel):
     """One fine-tuning example: a chat plus where it came from, for slicing the scores."""
 
-    # <paper_id>-q<NN>, with "-gen" or "-refusal" for those built from the same question
-    id: str
+    id: str  # <paper_id>-q<NN>, with "-refusal" for the refusal built from the same question
     paper_id: str
-    # general: question only; generalized: a paper-specific pair rewritten without the
-    # study's values, question only; grounded: question with sources that answer it;
+    # general: question only; grounded: question with sources that answer it;
     # refusal: question with another paper's sources, answered by saying they don't cover it
-    kind: Literal["general", "generalized", "grounded", "refusal"]
+    kind: Literal["general", "grounded", "refusal"]
     type: str
     style: str
     difficulty: str

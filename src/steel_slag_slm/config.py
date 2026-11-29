@@ -242,23 +242,10 @@ class PaperQaSettings(AgentSettings):
     max_run_usd: float | None = None
 
 
-class PaperQaGeneralSettings(AgentSettings):
-    """How Gemini rewrites paper-specific Q&A pairs as general knowledge."""
-
-    prompt_name: str
-    max_concurrency: int = Field(gt=0)  # papers sent at once; each call holds one paper's pairs
-    call_timeout_s: float = Field(gt=0)
-    prices: ModelPrices
-    qa_dir: Path  # paper_qa.output_dir, read only
-    output_dir: Path  # one JSON file of rewrites per paper
-    max_run_usd: float | None = None
-
-
 class SftDatasetSettings(BaseModel):
     """How the Q&A pairs written from papers become chat examples for fine-tuning."""
 
     qa_dir: Path  # paper_qa.output_dir: one JSON file of pairs per paper
-    general_dir: Path  # paper_qa_general.output_dir: the rewrites of paper-specific pairs
     output_dir: Path  # train.jsonl, val.jsonl and test.jsonl go here
     prompt_name: str  # system message and the layout of the sources in the user message
     # Papers (not pairs) held out, so val and test questions come from unseen papers
@@ -692,17 +679,8 @@ def load_paper_qa_settings(config_path: Path = BASE_CONFIG_PATH) -> PaperQaSetti
 def load_sft_dataset_settings(config_path: Path = BASE_CONFIG_PATH) -> SftDatasetSettings:
     """Build the fine-tuning dataset settings; both folders are under the project."""
     section = _read_base_config(config_path)["sft_dataset"]
-    folders = {key: PROJECT_ROOT / section[key] for key in ("qa_dir", "general_dir", "output_dir")}
-    return SftDatasetSettings(**{**section, **folders})
-
-
-def load_paper_qa_general_settings(
-    config_path: Path = BASE_CONFIG_PATH,
-) -> PaperQaGeneralSettings:
-    """Build the pair-rewriting agent's settings; both folders are under the project."""
-    section = _agent_section(_read_base_config(config_path), "paper_qa_general")
     folders = {key: PROJECT_ROOT / section[key] for key in ("qa_dir", "output_dir")}
-    return PaperQaGeneralSettings(**{**section, **folders})
+    return SftDatasetSettings(**{**section, **folders})
 
 
 def load_table_description_settings(
