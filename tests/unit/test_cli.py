@@ -8,6 +8,8 @@ import pytest
 import steel_slag_slm.cli as cli
 from steel_slag_slm.llm.gateway import ReplyPiece
 from steel_slag_slm.pipelines.describe_tables import TableDescriptionReport
+from steel_slag_slm.pipelines.write_reranker_questions import QuestionWritingReport
+from steel_slag_slm.schemas import Chunk
 
 
 def _fake_parse_pdfs_clients(monkeypatch, calls: dict[str, object]) -> MagicMock:
@@ -222,6 +224,65 @@ def test_describe_tables_rejects_a_nonpositive_time_limit(monkeypatch) -> None:
 
     with pytest.raises(SystemExit):
         cli.describe_tables()
+
+
+def _fake_question_clients(monkeypatch, calls: dict[str, object], chunks: list[Chunk]) -> None:
+    """Stub Drive, the index and Gemini for write-reranker-questions; record the run's inputs."""
+    settings = MagicMock(prompt_name="write_search_question", max_run_usd=15.0)
+    settings.drive_folder_name = "_reranker_training"
+    monkeypatch.setattr(cli, "load_gcp_settings", lambda: MagicMock(credentials_file=None))
+    monkeypatch.setattr(cli, "load_reranker_training_settings", lambda: settings)
+    monkeypatch.setattr(cli, "connect_to_parsed_folder", lambda name: ("drive", "parsed"))
+    monkeypatch.setattr(cli, "index_folder_id", lambda _service, name: f"index-{name}")
+    monkeypatch.setattr(cli, "load_chunks", lambda _service, index_id: chunks)
+    monkeypatch.setattr(cli, "ensure_subfolder", lambda _service, parent, name: f"{parent}/{name}")
+    monkeypatch.setattr(cli, "load_prompt", lambda _name: "prompt")
+    monkeypatch.setattr(cli, "build_question_writer_agent", lambda *_: "agent")
+    monkeypatch.setattr(cli, "build_runner", lambda _agent: "runner")
+
+    def fake_run(_service, folder_id, run_chunks, runner, _prompt, _settings, **kwargs):
+        calls.update(kwargs, folder_id=folder_id, chunks=run_chunks, runner=runner)
+        return QuestionWritingReport(outcomes=Counter(calls.pop("outcomes", {})))
+
+    monkeypatch.setattr(cli, "run_question_writing", fake_run)
+
+
+@pytest.mark.parametrize(
+    ("flags", "budget", "seconds"),
+    [([], 15.0, None), (["--max-gemini-usd", "2", "--max-minutes", "10"], 2.0, 600.0)],
+)
+def test_write_reranker_questions_saves_next_to_the_index(
+    monkeypatch, capsys, flags, budget, seconds
+) -> None:
+    calls: dict[str, object] = {"outcomes": {"written": 3}}
+    chunks = [Chunk("W1", "table", "", "Table 1", 0, description_lines=("Oxides.",))]
+    _fake_question_clients(monkeypatch, calls, chunks)
+    monkeypatch.setattr(sys, "argv", ["write-reranker-questions", *flags])
+
+    cli.write_reranker_questions()
+
+    assert calls["folder_id"] == "index-None/_reranker_training"
+    assert calls["chunks"] == chunks and calls["runner"] == "runner"
+    assert calls["max_run_usd"] == budget and calls["max_seconds"] == seconds
+    out = capsys.readouterr().out
+    assert "3  question kept" in out and "with a description: 1 of 1" in out
+
+
+def test_write_reranker_questions_stops_on_an_empty_index(monkeypatch) -> None:
+    _fake_question_clients(monkeypatch, {}, [])
+    monkeypatch.setattr(sys, "argv", ["write-reranker-questions"])
+
+    with pytest.raises(SystemExit):
+        cli.write_reranker_questions()
+
+
+def test_write_reranker_questions_fails_when_gemini_keeps_failing(monkeypatch) -> None:
+    calls: dict[str, object] = {"outcomes": {"batch_all_failed": 1, "failed": 8}}
+    _fake_question_clients(monkeypatch, calls, [Chunk("W1", "text", "", "Slag", 0)])
+    monkeypatch.setattr(sys, "argv", ["write-reranker-questions"])
+
+    with pytest.raises(SystemExit, match="Every Gemini call of a batch failed"):
+        cli.write_reranker_questions()
 
 
 def _fake_answer_setup(monkeypatch, pieces: list[str]) -> dict[str, object]:

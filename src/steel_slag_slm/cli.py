@@ -20,6 +20,7 @@ from steel_slag_slm.agents.answer_writer import TextModel, unknown_citations, wr
 from steel_slag_slm.agents.data_extractor import build_data_extractor_agent
 from steel_slag_slm.agents.extraction_judge import build_adjudicator_agent, build_judge_agent
 from steel_slag_slm.agents.figure_reader import build_figure_reader_agent
+from steel_slag_slm.agents.question_writer import build_question_writer_agent
 from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
@@ -43,6 +44,7 @@ from steel_slag_slm.config import (
     load_gcp_settings,
     load_llm_gateway_settings,
     load_pdf_parsing_settings,
+    load_reranker_training_settings,
     load_retrieval_eval_set,
     load_screening_settings,
     load_settings,
@@ -53,10 +55,11 @@ from steel_slag_slm.config import (
 from steel_slag_slm.data import parsed_index
 from steel_slag_slm.data.drive_storage import (
     build_drive_service,
+    ensure_subfolder,
     find_subfolder_id,
     list_paper_titles,
 )
-from steel_slag_slm.data.embedding_store import load_store
+from steel_slag_slm.data.embedding_store import load_chunks, load_store
 from steel_slag_slm.data.extraction_export import export_workbook
 from steel_slag_slm.data.extraction_runs import (
     ensure_run_tables,
@@ -120,6 +123,10 @@ from steel_slag_slm.pipelines.read_figures import (
 from steel_slag_slm.pipelines.screen_papers import run_screening
 from steel_slag_slm.pipelines.search_index import run_search
 from steel_slag_slm.pipelines.sync_registry import run_registry_sync
+from steel_slag_slm.pipelines.write_reranker_questions import (
+    format_question_summary,
+    run_question_writing,
+)
 from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
 from steel_slag_slm.rag.similar_slags import SlagProfile
@@ -557,6 +564,76 @@ def describe_tables() -> None:
     missing = report.outcomes["tables_missing"]
     if args.check and (missing or report.outcomes["retired_rows_left"]):
         raise SystemExit(f"Not complete: {missing} table(s) still without a description")
+
+
+def write_reranker_questions() -> None:
+    """Write checked reranker training questions from the search index, with Gemini.
+
+    Questions are saved next to the index in Drive; a rerun skips the papers already done.
+    """
+    parser = argparse.ArgumentParser(description=write_reranker_questions.__doc__)
+    parser.add_argument(
+        "--max-papers",
+        type=int,
+        default=None,
+        help="ask about at most this many new papers, in ID order (default: all)",
+    )
+    parser.add_argument(
+        "--max-gemini-usd",
+        type=float,
+        default=None,
+        help=(
+            "stop calling Gemini once this run's estimated cost reaches this "
+            "(default: reranker_training.max_run_usd in configs/base.yaml)"
+        ),
+    )
+    parser.add_argument(
+        "--max-minutes",
+        type=float,
+        default=None,
+        help="stop starting new papers after this many minutes, so a CI job ends cleanly",
+    )
+    _add_parsed_folder_argument(parser)
+    args = parser.parse_args()
+    for flag, value in (
+        ("--max-papers", args.max_papers),
+        ("--max-gemini-usd", args.max_gemini_usd),
+        ("--max-minutes", args.max_minutes),
+    ):
+        if value is not None and value <= 0:
+            parser.error(f"{flag} must be greater than zero")
+    _setup_logging()
+    _quiet_gemini_logs()
+
+    gcp = load_gcp_settings()
+    settings = load_reranker_training_settings()
+    drive_service, _ = connect_to_parsed_folder(args.parsed_folder)
+    index_id = index_folder_id(drive_service, args.parsed_folder)
+    chunks = load_chunks(drive_service, index_id)
+    if not chunks:
+        parser.error("the search index is empty; run build-index first")
+    training_folder_id = ensure_subfolder(drive_service, index_id, settings.drive_folder_name)
+    if gcp.credentials_file:
+        # Set only after Drive signs in, as in describe-tables: Gemini uses ADC
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(gcp.credentials_file)
+    prompt = load_prompt(settings.prompt_name)
+    runner = build_runner(build_question_writer_agent(settings, prompt))
+    report = run_question_writing(
+        drive_service,
+        training_folder_id,
+        chunks,
+        runner,
+        prompt,
+        settings,
+        max_papers=args.max_papers,
+        max_run_usd=(
+            args.max_gemini_usd if args.max_gemini_usd is not None else settings.max_run_usd
+        ),
+        max_seconds=args.max_minutes * 60 if args.max_minutes is not None else None,
+    )
+    print(format_question_summary(report, chunks))
+    if report.outcomes["batch_all_failed"]:
+        raise SystemExit("Every Gemini call of a batch failed; see the warnings above")
 
 
 def export_parsed() -> None:

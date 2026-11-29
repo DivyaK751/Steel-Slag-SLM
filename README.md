@@ -449,6 +449,21 @@ uv run build-index --rebuild                       # then rebuild the index to u
   next run. Settings are in `table_description:` in `configs/base.yaml`; design notes in
   [docs/adr/004-table-descriptions.md](docs/adr/004-table-descriptions.md).
 
+### Reranker training questions
+
+The reranker is being fine-tuned on generated questions, never on the retrieval test sets.
+`write-reranker-questions` reads the chunks of a folder's search index and has Gemini write
+one question for a few table, figure and text chunks of each paper, in the test sets' style
+(name the study, ask for one value). A question is kept only when its answer is printed in
+the chunk's own words. Papers of both test corpora are skipped, and each remaining paper
+goes wholly to train or dev.
+
+Run it from the "Write reranker training questions" workflow, which bills Gemini to the
+member chosen under `billed_to`, as for table descriptions. Questions are saved to
+`_search_index/<parsed folder>/_reranker_training/questions.jsonl`, and a rerun skips the
+papers already done. Settings are in the `reranker_training:` section of
+`configs/base.yaml`.
+
 ## Asking a question
 
 A model behind the LiteLLM gateway (`llm_gateway.reader_model`) reads each message into a form
