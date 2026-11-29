@@ -479,6 +479,36 @@ table_description:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
 
+# Generated questions for fine-tuning embedding.reranker; never drawn from the test papers
+reranker_training:
+  prompt_name: write_search_question
+  model: null  # null = use llm.model
+  # Writing one question from one passage is reading, not reasoning
+  thinking_level: low
+  # Gemini calls in flight at once; raise slowly, Vertex quotas are per minute
+  max_concurrency: 8
+  # A call taking longer is skipped; passages are plentiful, so it is not asked again
+  call_timeout_s: 60
+  # write-reranker-questions stops calling Gemini once a run's estimated cost reaches this
+  # (US$); a rerun skips the papers already done. Override with --max-gemini-usd
+  max_run_usd: 15
+  # Papers of the retrieval test sets are never trained on, so their scores stay honest
+  excluded_corpora: [retrieval_corpus_tuning.txt, retrieval_corpus_heldout.txt]
+  # Share of the remaining papers held out (by paper) to choose training settings with
+  dev_share: 0.1
+  seed: 13
+  # Passages asked about per paper. Most misses are tables and figures losing to prose,
+  # but text questions keep the reranker from forgetting how to rank prose
+  questions_per_paper: {table: 4, figure: 3, text: 3}
+  min_passage_chars: 80
+  # Questions are saved in this folder next to the search index they were drawn from
+  drive_folder_name: _reranker_training
+  questions_file_name: questions.jsonl
+  # Vertex AI price of llm.model per million tokens, as for table_description; re-check it
+  prices:
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
+
 # USD per 1 million tokens, standard on-demand text pricing, used only to estimate run costs.
 # Copy from https://cloud.google.com/vertex-ai/generative-ai/pricing (thinking tokens are billed
 # as output). Leave null when unknown and the report shows tokens without a cost.

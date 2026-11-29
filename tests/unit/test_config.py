@@ -147,6 +147,17 @@ def test_table_description_settings_use_llm_defaults() -> None:
     assert settings.context_max_chars > 0
 
 
+def test_reranker_training_settings_exclude_both_test_corpora() -> None:
+    settings = config.load_reranker_training_settings()
+    assert settings.prompt_name == "write_search_question"
+    assert {path.name for path in settings.excluded_corpora} == {
+        "retrieval_corpus_tuning.txt",
+        "retrieval_corpus_heldout.txt",
+    }
+    assert all(path.exists() for path in settings.excluded_corpora)
+    assert settings.questions_file_name.endswith(".jsonl")
+
+
 def test_evaluation_prices_skip_models_without_both_prices(tmp_path: Path) -> None:
     path = tmp_path / "base.yaml"
     raw = {

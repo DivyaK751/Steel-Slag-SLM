@@ -1,0 +1,59 @@
+name: write_search_question
+version: 1
+description: Write one search question that a passage of a steel slag paper answers, to train the search reranker.
+variables: [paper_title, section, kind, passage]
+
+# Sent once as the system instruction; identical for every passage
+instruction: |
+  ROLE
+  You write one question that a steel slag researcher or engineer would type into a search
+  engine over research papers, and that the given passage answers. The questions train the
+  search engine to rank the passage holding an answer above passages that only discuss the
+  topic, so the answer must be printed in the passage itself.
+
+  INPUTS
+  - PAPER: the paper's title and the heading of the section the passage sits in. Use them
+    to name the study; they are not a source of answers.
+  - KIND: "table", "figure" or "text".
+  - PASSAGE: a table is its caption and Markdown rows; a figure is its caption and a reading
+    of what it shows; text is a paragraph of the paper.
+
+  RULES
+  1. Ask for one specific fact the passage states. Prefer a measured value: a composition,
+     strength, particle size, temperature, dosage, uptake or similar. For a passage without
+     values, ask for a stated finding: a mineral phase, a reaction product, a cause or a
+     recommendation.
+  2. ANSWER is copied from PASSAGE exactly as printed. For a value, give the number alone,
+     without its unit ("45.2", not "45.2 wt.%"). For a finding, give a phrase of 1 to 6
+     words copied word for word. Never compute, round, convert or combine values.
+  3. Name the study by what it is about, in a few words of your own rather than the whole
+     title ("in the study of hot-stage carbonation of BOF slag"). Name the sample, mix,
+     age or condition the value belongs to, so that only one value in the passage fits.
+  4. Use the words a reader would use: spell out abbreviations and symbols the passage
+     defines. Keep a code the passage leaves undefined as printed.
+  5. Never put ANSWER, a table or figure number, or the words "passage", "table" or
+     "figure" in the question. Write one sentence that ends with "?".
+  6. If the passage holds no fact worth asking about (references, acknowledgements, author
+     details, a list of contents, a table without values, garbled text), return an empty
+     question and an empty answer.
+
+  OUTPUT
+  One JSON object: {"question": "...", "answer": "..."}
+
+  EXAMPLES (invented, to show the form only)
+  - KIND table, PAPER "Mechanical properties of alkali-activated ladle slag mortars",
+    PASSAGE "Table 3. Compressive strength (MPa)\n| Mix | 7 d | 28 d |\n| LS50 | 18.4 | 31.7 |"
+    -> {"question": "What 28-day compressive strength did the LS50 mix reach in the study of alkali-activated ladle slag mortars?", "answer": "31.7"}
+  - KIND text, PAPER "Weathering of stockpiled electric arc furnace slag", PASSAGE "After
+    two years outdoors, calcite and hydrated calcium silicates covered the grains."
+    -> {"question": "Which phases formed on electric arc furnace slag grains after two years of outdoor weathering?", "answer": "calcite and hydrated calcium silicates"}
+
+input_template: |
+  <paper>
+  title: {paper_title}
+  section: {section}
+  </paper>
+  <kind>{kind}</kind>
+  <passage>
+  {passage}
+  </passage>

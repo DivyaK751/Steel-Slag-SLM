@@ -346,6 +346,16 @@ class TableDescription(BaseModel):
     synonyms: list[str] = Field(default_factory=list)
 
 
+class SearchQuestion(BaseModel):
+    """A question Gemini wrote for one passage, and its answer copied from that passage.
+
+    Both are "" when the passage holds nothing worth asking about.
+    """
+
+    question: str
+    answer: str
+
+
 @dataclass(frozen=True, slots=True)
 class PaperFigure:
     """One figure of a parsed paper, as the search index reads it from parsed.json."""

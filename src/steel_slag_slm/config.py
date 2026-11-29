@@ -226,6 +226,26 @@ class TableDescriptionSettings(AgentSettings):
     max_run_usd: float | None = None
 
 
+class RerankerTrainingSettings(AgentSettings):
+    """How training questions for the reranker are written from parsed papers."""
+
+    prompt_name: str
+    max_concurrency: int
+    call_timeout_s: float
+    prices: ModelPrices
+    # write-reranker-questions stops calling Gemini once a run's estimated cost reaches this
+    max_run_usd: float | None = None
+    # Corpus files of the retrieval test sets; their papers are never trained on
+    excluded_corpora: list[Path]
+    dev_share: float = Field(gt=0, lt=1)  # share of training papers held out for dev
+    seed: int  # fixes which passages are asked about and which papers are dev
+    # Passages asked about per paper, by chunk kind; a paper with fewer gives all it has
+    questions_per_paper: dict[Literal["text", "table", "figure"], int]
+    min_passage_chars: int = Field(gt=0)  # shorter passages hold too little to ask about
+    drive_folder_name: str  # in the search index's Drive folder
+    questions_file_name: str
+
+
 class TokenPrices(BaseModel):
     """List prices of one Gemini model, in US$ per million tokens."""
 
@@ -643,6 +663,19 @@ def load_table_description_settings(
     """Build the table-describing agent's settings; needs no OpenAlex, Drive or BigQuery secrets."""
     raw_config = _read_base_config(config_path)
     return TableDescriptionSettings(**_agent_section(raw_config, "table_description"))
+
+
+def load_reranker_training_settings(
+    config_path: Path = BASE_CONFIG_PATH,
+) -> RerankerTrainingSettings:
+    """Build the reranker training settings; corpus files resolve against configs/."""
+    section = _agent_section(_read_base_config(config_path), "reranker_training")
+    return RerankerTrainingSettings(
+        **{
+            **section,
+            "excluded_corpora": [CONFIGS_DIR / name for name in section["excluded_corpora"]],
+        }
+    )
 
 
 def load_embedding_settings(config_path: Path = BASE_CONFIG_PATH) -> EmbeddingSettings:
