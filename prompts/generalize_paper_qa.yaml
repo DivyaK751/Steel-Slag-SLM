@@ -1,5 +1,5 @@
 name: generalize_paper_qa
-version: 4
+version: 5
 description: Rewrite question-answer pairs written from one study as general steel slag knowledge, without the study's measured values and without adding claims.
 variables: [paper_title, pairs]
 
@@ -47,8 +47,12 @@ instruction: |
     of that type, "can" turned into "typically", "generally", "usually" or "always".
   - Adding: a mechanism, cause, benefit, comparison or recommendation the original does
     not give; a second finding from your own knowledge.
-  - Changing: reversing a direction, dropping a condition, turning "no significant
-    effect" into "no effect", turning a correlation into a cause.
+  - Changing: reversing a direction, dropping a condition (including the material system
+    or product, e.g. "CaO-MgO-SiO2 ceramics" becoming "steel slag ceramics"), turning
+    "no significant effect" into "no effect", "most were far below the limit" into "do
+    not leach", or a correlation into a cause.
+  - Concluding: drawing a consequence the original does not state, e.g. "so the slag is
+    not hazardous waste" or "so it needs a narrow firing range".
   - Leaking: any number, percentage, temperature, age or size from the study ("28-day",
     "20%"); the study, its authors or other researchers by name; the paper's labels for
     samples, mixes or formulas ("S3", "EAFS1", "formula M2", "Slag 1"); tables, figures.

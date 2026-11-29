@@ -9,6 +9,12 @@ NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 # Words that show a pair is about steel slag; "slag" alone also catches blast furnace slag,
 # which is kept since papers compare it with steel slag
 _STEEL_SLAG = re.compile(r"slag|\b(?:BOF|EAF|LD|AOD|LF|LMF)\b|ladle|converter", re.IGNORECASE)
+# Standard and method codes ("EN 1744-1", "ASTM D4792", "EPA Method 1311") name a test,
+# not a measured value, so their digits are not numbers
+_STANDARD_CODE = re.compile(
+    r"\b(?:UNE-EN|EN|ASTM|ISO|UNE|AASHTO|JIS|GB/T|GB|BS|DIN|NF|ACI|IS|CEN/TC|Method)"
+    r"\s?[A-Z]{0,2}\s?\d[\w./:-]*"
+)
 # A number standing alone, not the digits of a formula like Ca2SiO4, C3S, CO2 or Mg(OH)2
 _STANDALONE_NUMBER = re.compile(r"(?<![A-Za-z\d)\]])\d+(?:[.,]\d+)?")
 
@@ -55,8 +61,8 @@ def needs_generalizing(pair: dict[str, Any]) -> bool:
 
 
 def has_standalone_numbers(text: str) -> bool:
-    """Return True if text holds a number outside a chemical formula, e.g. "42.5 MPa"."""
-    return _STANDALONE_NUMBER.search(text) is not None
+    """Return True if text holds a number outside a formula or standard code, e.g. "42.5 MPa"."""
+    return _STANDALONE_NUMBER.search(_STANDARD_CODE.sub(" ", text)) is not None
 
 
 # Slag types a rewrite may name only if its original does: (label, pattern)

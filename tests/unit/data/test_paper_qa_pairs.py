@@ -30,6 +30,7 @@ def test_needs_generalizing_takes_on_topic_pairs_with_numbers_nothing_backs() ->
 
 def test_standalone_numbers_ignore_formula_digits() -> None:
     assert not has_standalone_numbers("C3S and Ca2SiO4 react with CO2; MgO turns into Mg(OH)2.")
+    assert not has_standalone_numbers("Tested to EN 1744-1, ASTM D4792 and EPA Method 1311.")
     assert has_standalone_numbers("It reached 42.5 MPa.")
     assert has_standalone_numbers("about 20% replacement")
 
