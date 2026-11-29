@@ -587,3 +587,25 @@ class ChatEvent(BaseModel):
     # The status step, the next piece of reasoning or of the answer, or the error message
     text: str = ""
     citations: list[Citation] = Field(default_factory=list)  # only on a "citations" event
+
+
+class PaperQuestion(BaseModel):
+    """One question-answer pair Gemini wrote from a paper, for fine-tuning the SLM."""
+
+    question: str
+    answer: str
+    type: Literal[
+        "concept", "material", "method", "result", "mechanism", "comparison", "conclusion"
+    ]
+    difficulty: Literal["recall", "understanding", "reasoning"]
+    style: Literal["technical", "practitioner"]
+    # "general": holds beyond this paper and carries none of its numbers, so it can be trained
+    # on without the paper in the prompt; "paper_specific" needs the paper as evidence
+    scope: Literal["general", "paper_specific"]
+    evidence: list[str] = Field(default_factory=list)  # passages copied from the paper
+
+
+class PaperQuestionSet(BaseModel):
+    """Every question-answer pair written from one paper."""
+
+    questions: list[PaperQuestion] = Field(default_factory=list)

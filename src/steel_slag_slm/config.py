@@ -226,6 +226,22 @@ class TableDescriptionSettings(AgentSettings):
     max_run_usd: float | None = None
 
 
+class PaperQaSettings(AgentSettings):
+    """How Gemini writes question-answer pairs from parsed papers for fine-tuning."""
+
+    prompt_name: str
+    # Papers sent to Gemini at once; each call takes a whole paper
+    max_concurrency: int = Field(gt=0)
+    call_timeout_s: float = Field(gt=0)
+    prices: ModelPrices
+    max_questions: int = Field(gt=0)  # the most pairs asked for per paper
+    # A paper's text is cut after this many characters, to cap a call's cost
+    max_paper_chars: int = Field(gt=0)
+    output_dir: Path  # one JSON file per paper, so a rerun skips papers already done
+    # generate-paper-qa stops calling Gemini once a run's estimated cost reaches this
+    max_run_usd: float | None = None
+
+
 class TokenPrices(BaseModel):
     """List prices of one Gemini model, in US$ per million tokens."""
 
@@ -635,6 +651,12 @@ def load_figure_reading_settings(
     raw_config = _read_base_config(config_path)
     section = _agent_section(raw_config, "figure_reading")
     return FigureReadingSettings(**section)
+
+
+def load_paper_qa_settings(config_path: Path = BASE_CONFIG_PATH) -> PaperQaSettings:
+    """Build the question-writing agent's settings; the output folder is under the project."""
+    section = _agent_section(_read_base_config(config_path), "paper_qa")
+    return PaperQaSettings(**{**section, "output_dir": PROJECT_ROOT / section["output_dir"]})
 
 
 def load_table_description_settings(

@@ -458,6 +458,27 @@ figure_reading:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
 
+paper_qa:
+  prompt_name: generate_paper_qa
+  model: null  # null = use llm.model
+  # Writing good questions from a whole paper needs some reasoning
+  thinking_level: medium
+  # Papers in flight at once; raise slowly, Vertex quotas are per minute
+  max_concurrency: 8
+  # A whole paper in, up to 20 pairs out; a call taking longer is retried on the next run
+  call_timeout_s: 300
+  max_questions: 20
+  # About 50k tokens; longer papers (books, theses) are cut here
+  max_paper_chars: 200000
+  output_dir: data/interim/paper_qa
+  # generate-paper-qa stops calling Gemini once a run's estimated cost reaches this (US$);
+  # a rerun continues with the papers not done yet. Override with --max-gemini-usd
+  max_run_usd: 10
+  # Vertex AI price of llm.model per million tokens, as for table_description; re-check it
+  prices:
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
+
 table_description:
   prompt_name: describe_table
   model: null  # null = use llm.model
