@@ -49,6 +49,7 @@ from steel_slag_slm.config import (
     load_retrieval_eval_set,
     load_screening_settings,
     load_settings,
+    load_sft_dataset_settings,
     load_slag_catalogue_settings,
     load_slag_reference,
     load_table_description_settings,
@@ -93,6 +94,10 @@ from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
 from steel_slag_slm.pipelines.assistant_setup import build_assistant
 from steel_slag_slm.pipelines.background_figure_reader import BackgroundFigureReader
 from steel_slag_slm.pipelines.build_index import run_build_index
+from steel_slag_slm.pipelines.build_sft_dataset import (
+    format_sft_dataset_summary,
+    run_build_sft_dataset,
+)
 from steel_slag_slm.pipelines.build_slag_catalogue import run_catalogue_build
 from steel_slag_slm.pipelines.compare_extraction import compare_runs
 from steel_slag_slm.pipelines.describe_tables import (
@@ -640,6 +645,19 @@ def generate_paper_qa() -> None:
     print(format_paper_qa_summary(report, out_dir))
     if report.outcomes["failed"]:
         raise SystemExit(f"{report.outcomes['failed']} paper(s) failed; rerun to retry them")
+
+
+def build_sft_dataset() -> None:
+    """Turn the Q&A pairs from generate-paper-qa into train/val/test chat examples."""
+    parser = argparse.ArgumentParser(description=build_sft_dataset.__doc__)
+    parser.add_argument(
+        "--out-dir", type=Path, default=None, help="default: sft_dataset.output_dir"
+    )
+    args = parser.parse_args()
+    settings = load_sft_dataset_settings()
+    out_dir = args.out_dir or settings.output_dir
+    report = run_build_sft_dataset(settings, load_prompt(settings.prompt_name), out_dir)
+    print(format_sft_dataset_summary(report, out_dir))
 
 
 def _parse_shard(parser: argparse.ArgumentParser, text: str) -> tuple[int, int]:
