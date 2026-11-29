@@ -56,7 +56,9 @@ def test_rewrites_to_keep_drops_skipped_unknown_and_empty() -> None:
 
     kept = rewrites_to_keep(rewrites, sources)
 
-    assert [(r["source_index"], r["has_numbers"], r["type"]) for r in kept] == [(1, True, "result")]
+    assert [(r["source_index"], r["problems"], r["type"]) for r in kept] == [
+        (1, ["number"], "result")
+    ]
 
 
 def test_run_writes_one_file_per_paper_and_skips_it_next_time(

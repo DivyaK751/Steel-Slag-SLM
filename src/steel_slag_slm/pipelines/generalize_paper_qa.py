@@ -20,7 +20,7 @@ from google.adk.runners import Runner
 
 from steel_slag_slm.agents.paper_qa_writer import generalize_paper_qa
 from steel_slag_slm.config import PaperQaGeneralSettings
-from steel_slag_slm.data.paper_qa_pairs import has_standalone_numbers, needs_generalizing
+from steel_slag_slm.data.paper_qa_pairs import needs_generalizing, rewrite_problems
 from steel_slag_slm.llm.costs import estimate_cost_usd
 from steel_slag_slm.llm.prompts import PromptTemplate
 from steel_slag_slm.pipelines.gemini_batches import BatchState, run_in_rounds
@@ -37,7 +37,9 @@ class GeneralizeReport:
     outcomes: Counter[str] = field(default_factory=Counter)
     pairs_sent: int = 0
     pairs_kept: int = 0
-    with_numbers: int = 0  # kept rewrites that still hold a number; the dataset drops them
+    # Slips found in kept rewrites ("number", "widened"...); the dataset leaves them out
+    problems: Counter[str] = field(default_factory=Counter)
+    with_problems: int = 0
     spent_usd: float = 0.0
     stop_reason: str | None = None
 
@@ -115,7 +117,7 @@ async def _generalize_paper(
     if run.state.stop_reason is not None:
         return "not_started"
     sent = [
-        {key: pair[key] for key in ("type", "question", "answer")} | {"index": index}
+        {key: pair[key] for key in ("type", "question", "answer", "evidence")} | {"index": index}
         for index, pair in pairs
     ]
     fields = {
@@ -141,7 +143,9 @@ async def _generalize_paper(
     rewrites = rewrites_to_keep(answer.result.model_dump()["pairs"], dict(pairs))
     run.report.pairs_sent += len(pairs)
     run.report.pairs_kept += len(rewrites)
-    run.report.with_numbers += sum(rewrite["has_numbers"] for rewrite in rewrites)
+    for rewrite in rewrites:
+        run.report.problems.update(rewrite["problems"])
+        run.report.with_problems += bool(rewrite["problems"])
     record = {
         "paper_id": paper["paper_id"],
         "title": paper["title"],
@@ -177,7 +181,7 @@ def rewrites_to_keep(
         kept.append({
             "source_index": rewrite["index"], "question": question, "answer": answer,
             "type": source["type"], "difficulty": source["difficulty"], "style": source["style"],
-            "has_numbers": has_standalone_numbers(answer),
+            "problems": rewrite_problems(source, question, answer),
         })  # fmt: skip
     return kept
 
@@ -198,8 +202,11 @@ def format_generalize_summary(report: GeneralizeReport, out_dir: Path) -> str:
         f"  {report.outcomes[key]:>5}  {label}" for key, label in _OUTCOMES if report.outcomes[key]
     ]
     lines.append(f"Pairs: {report.pairs_kept} kept of {report.pairs_sent} sent")
-    if report.with_numbers:
-        lines.append(f"  {report.with_numbers} kept rewrites still hold a number (left out later)")
+    if report.with_problems:
+        found = ", ".join(f"{count} {name}" for name, count in report.problems.most_common())
+        lines.append(
+            f"  {report.with_problems} kept rewrites have a slip ({found}); left out later"
+        )
     lines.append(f"Gemini cost: about ${report.spent_usd:.2f}")
     if report.stop_reason is not None:
         lines.append(f"Stopped early: {report.stop_reason}; rerun to continue")

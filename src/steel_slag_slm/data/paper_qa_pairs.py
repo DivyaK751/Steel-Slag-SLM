@@ -57,3 +57,65 @@ def needs_generalizing(pair: dict[str, Any]) -> bool:
 def has_standalone_numbers(text: str) -> bool:
     """Return True if text holds a number outside a chemical formula, e.g. "42.5 MPa"."""
     return _STANDALONE_NUMBER.search(text) is not None
+
+
+# Slag types a rewrite may name only if its original does: (label, pattern)
+_SLAG_TYPES = (
+    ("BOF", re.compile(r"\bBOF\b|\bLD\b|basic oxygen|converter", re.IGNORECASE)),
+    ("EAF", re.compile(r"\bEAF\b|electric arc", re.IGNORECASE)),
+    ("ladle", re.compile(r"ladle|\bLF\b|\bLMF\b", re.IGNORECASE)),
+    ("AOD", re.compile(r"\bAOD\b|argon oxygen", re.IGNORECASE)),
+    ("blast furnace", re.compile(r"blast furnace|\bGGBS\b|\bGGBFS\b|\bBFS\b", re.IGNORECASE)),
+)
+# Words that state a one-study finding as a rule, unless the original already used them
+_RULE_WORDS = re.compile(r"\b(typically|generally|usually|always|invariably)\b", re.IGNORECASE)
+_ELEMENTS = set(
+    "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Ti V Cr Mn Fe Co Ni Cu Zn As Se Br "
+    "Sr Zr Mo Ag Cd Sn Sb Ba La Ce W Pt Au Hg Pb Bi".split()
+)
+_CODE_LIKE = re.compile(r"\b[A-Z][A-Za-z]*\d+[A-Za-z\d]*\b")
+_ELEMENT_TOKENS = re.compile(r"[A-Z][a-z]?|\d+")
+_CEMENT_NOTATION = re.compile(r"C\d*(?:[ASFMH]\d*)*")
+
+
+def _slag_types(text: str) -> set[str]:
+    return {label for label, pattern in _SLAG_TYPES if pattern.search(text)}
+
+
+def _sample_labels(text: str) -> list[str]:
+    """Tokens like "EAFS1", "M2" or "A3": letters and digits that are not a formula."""
+    return [token for token in _CODE_LIKE.findall(text) if not _is_formula(token)]
+
+
+def _is_formula(token: str) -> bool:
+    if _CEMENT_NOTATION.fullmatch(token):  # C2S, C3A, C4AF, C12A7, C7MS4
+        return True
+    parts = _ELEMENT_TOKENS.findall(token)
+    return "".join(parts) == token and all(p.isdigit() or p in _ELEMENTS for p in parts)
+
+
+def rewrite_problems(original: dict[str, Any], question: str, answer: str) -> list[str]:
+    """Name the slips in a general rewrite of a pair, compared with the original.
+
+    "number": it still holds a number; "widened": it names a slag type the original does
+    not, or drops the slag type the original names (an EAF finding stated for all steel
+    slag); "rule": it uses "typically", "always"... where the original did not; "label":
+    it holds a sample label such as "EAFS1".
+    """
+    rewrite = f"{question} {answer}"
+    stated = f"{original['question']} {original['answer']}"
+    source = " ".join([stated, *original["evidence"]])
+    problems = []
+    if has_standalone_numbers(rewrite):
+        problems.append("number")
+    rewrite_types = _slag_types(rewrite)
+    if not rewrite_types <= _slag_types(source) or (_slag_types(stated) and not rewrite_types):
+        problems.append("widened")
+    added_rule_words = {w.lower() for w in _RULE_WORDS.findall(answer)} - {
+        w.lower() for w in _RULE_WORDS.findall(original["answer"])
+    }
+    if added_rule_words:
+        problems.append("rule")
+    if _sample_labels(rewrite):
+        problems.append("label")
+    return problems

@@ -136,16 +136,16 @@ def test_run_writes_one_jsonl_per_split(tmp_path: Path) -> None:
     assert [m["role"] for m in written["train"][0]["messages"]] == ["system", "user", "assistant"]
 
 
-def test_run_adds_general_rewrites_without_numbers(tmp_path: Path) -> None:
+def test_run_adds_general_rewrites_without_slips(tmp_path: Path) -> None:
     settings = _settings(tmp_path)
     settings.qa_dir.mkdir()
     settings.general_dir.mkdir()
-    (settings.qa_dir / "W1.json").write_text(json.dumps(_paper("W1", [_pair("q0")])))
+    paper = _paper("W1", [_pair(f"q{n}") for n in range(6)])
+    (settings.qa_dir / "W1.json").write_text(json.dumps(paper))
     rewrite = {"type": "result", "difficulty": "recall", "style": "technical"}
     rewrites = [
-        rewrite
-        | {"source_index": 4, "question": "Why?", "answer": "It can.", "has_numbers": False},
-        rewrite | {"source_index": 5, "question": "How?", "answer": "By 9%.", "has_numbers": False},
+        rewrite | {"source_index": 4, "question": "Why?", "answer": "Slag can expand."},
+        rewrite | {"source_index": 5, "question": "How?", "answer": "Slag by 9%."},
     ]
     (settings.general_dir / "W1.json").write_text(json.dumps({"pairs": rewrites}))
 

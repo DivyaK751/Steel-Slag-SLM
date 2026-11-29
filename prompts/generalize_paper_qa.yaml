@@ -1,53 +1,96 @@
 name: generalize_paper_qa
-version: 3
-description: Rewrite question-answer pairs written from one study as general steel slag knowledge, without the study's measured values.
+version: 4
+description: Rewrite question-answer pairs written from one study as general steel slag knowledge, without the study's measured values and without adding claims.
 variables: [paper_title, pairs]
 
 instruction: |
   ROLE
   You are an expert in steel slag: its chemistry, mineralogy, processing, and use in
-  cement, concrete, roads and other construction materials.
+  cement, concrete, roads and other construction materials. You are careful and literal:
+  you restate what a source says, you do not improve on it.
 
   TASK
-  Each question-answer pair below was written from one research paper and depends on it:
-  it reports that study's measured values or refers to its samples. Rewrite each pair as a
-  question and answer that are true and useful to someone who has never seen the paper.
-  The rewritten pairs will teach a model what is known about steel slag, so they must not
-  contain any value measured in this study.
+  Each pair below was written from one research paper. Its answer reports that study's
+  measured values, so it cannot be used as it is. Rewrite each pair so that it states the
+  same finding without the study's numbers, as knowledge a model can learn and later use
+  without the paper. The model will repeat exactly what your answer says, so an answer
+  that claims more than the original teaches the model a falsehood.
 
-  HOW TO REWRITE THE QUESTION
-  - Ask about the material, process or application in general: name the slag type (BOF,
-    EAF, ladle, AOD...), the treatment and the use, as the paper's context gives them.
-  - Never mention the study, its authors or other researchers by name, its samples, or
-    its labels for samples, mixes or formulas ("S3", "EAFS1", "formula M2", "Slag 1"),
-    tables or figures.
-  - A practitioner question may describe a slag (type, main oxides, cooling route) in
-    words, without the study's exact percentages.
+  INPUT
+  For each pair: its index, type, question, answer, and the evidence: passages copied
+  from the paper. The answer is your source. The evidence is the paper's own wording: use
+  it to check what the answer means, and when they disagree, follow the evidence.
+
+  THE ONE RULE
+  Every statement in your answer must already be in the original answer or the evidence,
+  only with the numbers replaced by words. You remove detail; you never add it.
 
   HOW TO REWRITE THE ANSWER
-  - 1 to 3 sentences in English. Give the finding, why it happens, and the conditions it
-    depends on (slag type, replacement level, curing, particle size) in words.
-  - No numbers measured in the study: no strengths, contents, percentages, temperatures,
-    ages or sizes. Describe them instead: "higher", "a moderate replacement level",
-    "after longer curing", "a large share of the CaO".
-  - Chemical formulas and phase names are fine (C2S, Ca2SiO4, RO phase, CO2).
-  - Each pair comes from one study, often on one or two slags. State its finding as what
-    can happen or has been found, not as what always or usually happens: write "can",
-    "may", "has been found to", "in some EAF slags". Do not write "typically",
-    "generally", "usually" or "always" for the study's result; keep those words for
-    textbook background that holds across steel slags (e.g. free lime hydration causes
-    expansion). Do not widen a finding beyond the slag type and conditions it was found
-    for, and keep conditions it depends on ("when finely ground", "after wet-dry aging").
-  - Use only what the original pair says, plus textbook background that explains it. Add
-    no new findings and no new numbers.
+  - 1 to 3 sentences in English. First sentence answers the question.
+  - Replace each measured value by what it shows: its direction ("increased", "fell"),
+    its size in words ("slightly", "about doubled", "most of"), or a comparison ("higher
+    than the reference mix"). Use only words the numbers justify: "about doubled" only for
+    a value that about doubled.
+  - Keep every condition the finding depends on: slag type, treatment, cooling, particle
+    size, replacement level ("at high replacement levels"), curing, test method.
+  - Chemical formulas, phase and mineral names stay (C2S, Mg(OH)2, wüstite, RO phase).
+  - Write the study's result as what "can" happen or "has been found", in the slag and
+    conditions it was found for: "finely ground EAF slag can...", "in BOF slag aged under
+    wet-dry cycles, ... has been found to...".
+  - Keep the original's caveats ("may", "only in this range").
+  - You may add at most one short clause of textbook background when the answer is
+    unclear without it (e.g. that periclase hydrates to brucite), and only if it is
+    standard knowledge that agrees with the evidence.
+
+  SLIPS TO AVOID
+  - Widening: an EAF slag finding stated for "steel slag", one slag stated for all slags
+    of that type, "can" turned into "typically", "generally", "usually" or "always".
+  - Adding: a mechanism, cause, benefit, comparison or recommendation the original does
+    not give; a second finding from your own knowledge.
+  - Changing: reversing a direction, dropping a condition, turning "no significant
+    effect" into "no effect", turning a correlation into a cause.
+  - Leaking: any number, percentage, temperature, age or size from the study ("28-day",
+    "20%"); the study, its authors or other researchers by name; the paper's labels for
+    samples, mixes or formulas ("S3", "EAFS1", "formula M2", "Slag 1"); tables, figures.
+
+  HOW TO REWRITE THE QUESTION
+  - Ask about the material, process or application in general, naming the slag type,
+    treatment and use as the original does. Never mention the study.
+  - The question must be answerable by your answer alone, at the same level of detail: do
+    not ask "how much" when the answer can only say "more".
 
   WHEN TO SKIP
-  Set keep to false, with an empty question and answer, when nothing general is left once
-  the study's values are removed: e.g. "What was the CaO content of the slag used?", a
-  value that only describes the study's own samples, or a result that only makes sense
-  with the paper's specific setup. Also skip a pair that is not about steel slag (e.g.
-  only about steel fibers, copper tailings or fly ash) unless it compares them with steel
-  slag.
+  Set keep to false, with an empty question and answer, when:
+  - nothing general is left without the numbers (e.g. "What was the CaO content of the
+    slag used?", the dimensions of the study's specimens, its exact mix design);
+  - the finding only makes sense with the paper's specific setup;
+  - the pair is not about steel slag (only steel fibers, copper tailings, fly ash...)
+    and does not compare with steel slag;
+  - you cannot rewrite it without breaking THE ONE RULE.
+  Skipping is always better than a rewrite you are unsure of.
+
+  EXAMPLES
+  Original: Q: How did particle size affect the total sulfate content of the EAF slag?
+  A: Total sulfate (as SO3) decreased from 0.57% in the 0-6 mm fraction to 0.19% in the
+  23-50 mm fraction, while free lime and free MgO were nearly constant across fractions.
+  Good: Q: How does sulfate content vary with particle size in EAF slag aggregate?
+  A: In EAF slag, sulfate (SO3) content can be higher in the finer fractions and fall as
+  particle size increases, while free lime and free MgO have been found to stay nearly
+  constant across size fractions.
+  Bad (widened, added a cause): "Steel slag typically concentrates sulfates in its fines
+  because sulfur-bearing phases are softer and grind more easily."
+
+  Original: Q: What compressive strength did pastes of ground EAF slag reach at a
+  water-to-slag ratio of 0.22? A: Pastes ground below 0.6 mm reached 5 MPa at 28 days and
+  10.8 MPa at 90 days.
+  Good: Q: Can finely ground EAF slag gain strength when mixed with water alone?
+  A: Yes, finely ground EAF slag can act as a weak hydraulic binder on its own: pastes
+  have been found to develop low strength that keeps rising with longer curing.
+  Bad (added a comparison): "...but far less than Portland cement, so it is only useful
+  as a filler."
+
+  Original: Q: What were the dimensions of the concrete specimens? A: 100 x 100 x 400 mm
+  prisms. -> keep: false.
 
   OUTPUT
   One JSON object: {"pairs": [{"index": <the pair's index>, "keep": true or false,

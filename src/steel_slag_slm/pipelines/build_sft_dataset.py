@@ -20,10 +20,10 @@ from steel_slag_slm.config import SftDatasetSettings
 from steel_slag_slm.data.paper_qa_pairs import (
     NUMBER,
     evidence_was_found,
-    has_standalone_numbers,
     is_about_steel_slag,
     needs_generalizing,
     numbers_are_backed,
+    rewrite_problems,
 )
 from steel_slag_slm.llm.prompts import PromptTemplate
 from steel_slag_slm.schemas import ChatMessage, SftExample
@@ -233,7 +233,7 @@ def run_build_sft_dataset(
     out_dir = out_dir or settings.output_dir
     papers = [json.loads(path.read_text()) for path in sorted(settings.qa_dir.glob("W*.json"))]
     for paper in papers:
-        paper["generalized"] = generalized_pairs(settings.general_dir, paper["paper_id"])
+        paper["generalized"] = generalized_pairs(settings.general_dir, paper)
     by_split: dict[Split, list[dict[str, Any]]] = {split: [] for split in SPLITS}
     for paper in papers:
         split = paper_split(paper["paper_id"], settings.val_percent, settings.test_percent)
@@ -255,14 +255,20 @@ def run_build_sft_dataset(
     return report
 
 
-def generalized_pairs(general_dir: Path, paper_id: str) -> list[dict[str, Any]]:
-    """Return the paper's general rewrites that hold no number, or [] if it has none yet."""
-    path = general_dir / f"{paper_id}.json"
+def generalized_pairs(general_dir: Path, paper: dict[str, Any]) -> list[dict[str, Any]]:
+    """Return the paper's general rewrites with no slip, or [] if it has none yet."""
+    path = general_dir / f"{paper['paper_id']}.json"
     if not path.exists():
         return []
-    pairs = json.loads(path.read_text())["pairs"]
-    # Checked again here, not read from the file, so a fixed check applies to old files too
-    return [pair for pair in pairs if not has_standalone_numbers(pair["answer"])]
+    # Checked again here against the original pair, not read from the file, so a fixed
+    # check applies to files written before it
+    return [
+        rewrite
+        for rewrite in json.loads(path.read_text())["pairs"]
+        if not rewrite_problems(
+            paper["questions"][rewrite["source_index"]], rewrite["question"], rewrite["answer"]
+        )
+    ]
 
 
 def _write_jsonl(path: Path, examples: list[SftExample]) -> None:

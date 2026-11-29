@@ -4,6 +4,7 @@ from steel_slag_slm.data.paper_qa_pairs import (
     has_standalone_numbers,
     needs_generalizing,
     numbers_are_backed,
+    rewrite_problems,
 )
 
 
@@ -36,3 +37,21 @@ def test_standalone_numbers_ignore_formula_digits() -> None:
 def test_numbers_are_backed_ignores_formula_digits_and_decimal_commas() -> None:
     assert numbers_are_backed(_pair(answer="SO3 fell to 0.6% in C2S-rich slag.", evidence=["0,6%"]))
     assert not numbers_are_backed(_pair(answer="It took 45 days.", evidence=["It took weeks."]))
+
+
+def test_rewrite_problems_catch_each_slip() -> None:
+    original = {
+        "question": "How did ageing change free lime in the EAF slag EAFS1?",
+        "answer": "Free lime fell to 0% after 45 days.",
+        "evidence": ["Ageing eliminated free lime."],
+    }
+    ok = "In EAF slag, wet-dry ageing can remove free lime; Fe2O3, C2S and Mg(OH)2 stay."
+
+    assert rewrite_problems(original, "How does ageing affect EAF slag?", ok) == []
+    assert rewrite_problems(original, "Q on EAF slag?", "It fell within 45 days.") == ["number"]
+    assert rewrite_problems(original, "Q on steel slag?", "Ageing removes free lime.") == [
+        "widened"
+    ]
+    assert rewrite_problems(original, "Q on EAF and BOF slag?", "It can fall.") == ["widened"]
+    assert rewrite_problems(original, "Q on EAF slag?", "It typically falls.") == ["rule"]
+    assert rewrite_problems(original, "Q on EAF slag EAFS1?", "It can fall.") == ["label"]
