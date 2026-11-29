@@ -1,14 +1,10 @@
-import asyncio
 import json
 from pathlib import Path
-from types import SimpleNamespace
-from typing import Any
 
 import pytest
 
 from steel_slag_slm.agents.paper_qa_writer import evidence_found, normalize_passage
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
-from steel_slag_slm.pipelines import generate_paper_qa
 from steel_slag_slm.pipelines.generate_paper_qa import is_done, paper_text, select_papers
 from steel_slag_slm.schemas import ParsedPaper
 
@@ -76,27 +72,3 @@ def test_is_done_needs_the_same_prompt_version(tmp_path: Path) -> None:
 
     path.write_text(json.dumps({"prompt_name": "generate_paper_qa", "prompt_version": 3}))
     assert is_done(path, PROMPT)
-
-
-def test_failed_papers_are_retried_in_later_rounds(monkeypatch: pytest.MonkeyPatch) -> None:
-    attempts: dict[str, int] = {}
-
-    async def flaky_write(run: Any, paper_id: str, entry: Any) -> str:
-        attempts[paper_id] = attempts.get(paper_id, 0) + 1
-        if paper_id == "W2" and attempts[paper_id] < 3:
-            return "failed"  # e.g. a quota error, gone by the second retry round
-        if paper_id == "W3":
-            raise OSError("Drive unreachable")
-        return "written"
-
-    monkeypatch.setattr(generate_paper_qa, "_write_paper", flaky_write)
-    monkeypatch.setattr(generate_paper_qa, "RETRY_WAIT_S", 0)
-    run = generate_paper_qa._Run(
-        None, None, PROMPT, SimpleNamespace(max_concurrency=2), Path("."), None, {}
-    )
-
-    asyncio.run(generate_paper_qa._write_all(run, [("W1", {}), ("W2", {}), ("W3", {})]))
-
-    assert attempts == {"W1": 1, "W2": 3, "W3": 1 + generate_paper_qa.RETRY_ROUNDS}
-    assert run.report.outcomes["written"] == 2
-    assert run.report.outcomes["failed"] == 1

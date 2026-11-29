@@ -1,6 +1,7 @@
 """Build and run ADK agents that answer with one JSON object matching a pydantic schema."""
 
 import asyncio
+import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Generic, TypeVar
@@ -18,6 +19,10 @@ APP_NAME = "steel_slag_slm"
 USER_ID = "pipeline"
 # Vertex answers 429 when a burst exceeds the per-minute quota; back off and retry
 LLM_RETRY_ATTEMPTS = 5
+# A malformed, cut-off or late answer is asked again this many times in all
+STRUCTURED_ATTEMPTS = 2
+# Control characters copied from a PDF would make Gemini's JSON answer invalid
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 SchemaT = TypeVar("SchemaT", bound=BaseModel)
 ItemT = TypeVar("ItemT")
@@ -134,6 +139,37 @@ async def run_structured_with_usage(
             _total_usage(usages),
         ) from error
     return StructuredAnswer(result, _total_usage(usages))
+
+
+async def run_structured_with_retry(
+    runner: Runner, message: str, schema: type[SchemaT], timeout_s: float
+) -> StructuredAnswer[SchemaT]:
+    """Like run_structured_with_usage, asking again when the answer is malformed or late.
+
+    Control characters are removed from the message first.
+
+    Raises:
+        AgentOutputError: If no attempt gives a valid answer; usage counts every attempt.
+        TimeoutError: If the last attempt took longer than timeout_s.
+    """
+    message = _CONTROL_CHARACTERS.sub("", message)
+    usage = TokenUsage()
+    for attempt in range(1, STRUCTURED_ATTEMPTS + 1):
+        try:
+            answer = await asyncio.wait_for(
+                run_structured_with_usage(runner, message, schema), timeout_s
+            )
+        except AgentOutputError as error:
+            usage += error.usage or TokenUsage()
+            if attempt == STRUCTURED_ATTEMPTS:
+                raise AgentOutputError(str(error), error.answer, error.cut_off, usage) from error
+            continue
+        except TimeoutError:
+            if attempt == STRUCTURED_ATTEMPTS:
+                raise
+            continue
+        return StructuredAnswer(answer.result, usage + answer.usage)
+    raise AssertionError("unreachable")  # the loop always returns or raises
 
 
 def _total_usage(usages: Sequence[Any]) -> TokenUsage:
