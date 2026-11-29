@@ -69,11 +69,16 @@ def contains_answer(chunk: Chunk, question: EvalQuestion) -> bool:
         return any(matches(chunk, evidence) for evidence in question.evidence)
     if chunk.paper_id not in {evidence.paper_id for evidence in question.evidence}:
         return False
-    text = " ".join(chunk.text.split())
-    return any(
-        re.search(rf"(?<![\d.,]){re.escape(value)}(?!\d)", text, re.IGNORECASE)
-        for value in question.answer
-    )
+    return any(contains_value(chunk.text, value) for value in question.answer)
+
+
+def contains_value(text: str, value: str) -> bool:
+    """True when the text prints the value, ignoring case and spacing.
+
+    A number counts only as a whole number, so "10.6" does not match "110.6" or "10.65".
+    """
+    flat = " ".join(text.split())
+    return re.search(rf"(?<![\d.,]){re.escape(value)}(?!\d)", flat, re.IGNORECASE) is not None
 
 
 def chunk_grade(chunk: Chunk, question: EvalQuestion) -> int:

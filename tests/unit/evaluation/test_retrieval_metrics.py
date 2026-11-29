@@ -5,6 +5,7 @@ import pytest
 from steel_slag_slm.config import EvalQuestion, EvidenceSpan
 from steel_slag_slm.evaluation.retrieval_metrics import (
     contains_answer,
+    contains_value,
     hit_at_k,
     matches,
     mean_scores,
@@ -65,6 +66,13 @@ def test_an_answer_counts_in_any_chunk_of_the_paper_as_a_whole_number():
     assert contains_answer(_chunk("Free lime fell from 10.6% to 2%."), question)
     assert not contains_answer(_chunk("Free lime was 110.6 or 10.65."), question)
     assert not contains_answer(_chunk("Free lime was 10.6%.", paper_id="W2"), question)
+
+
+def test_contains_value_matches_phrases_across_spacing_and_whole_numbers_only():
+    assert contains_value("Main phases:  Calcite and\ngaylussite", "calcite and gaylussite")
+    assert contains_value("| CaO | 45.2 |", "45.2")
+    assert not contains_value("| CaO | 145.2 |", "45.2")
+    assert not contains_value("| CaO | 45.21 |", "45.2")
 
 
 def test_scores_report_the_right_paper_and_the_answer_separately():
