@@ -12,7 +12,7 @@ from steel_slag_slm.agents.runner import build_structured_agent, run_structured_
 from steel_slag_slm.config import TableDescriptionSettings
 from steel_slag_slm.data.table_text import table_caption, table_rows
 from steel_slag_slm.exceptions import AgentOutputError
-from steel_slag_slm.llm.prompts import PromptTemplate
+from steel_slag_slm.llm.prompts import PromptTemplate, without_control_characters
 from steel_slag_slm.schemas import DescribedColumn, TableDescription, TableToDescribe, TokenUsage
 
 AGENT_NAME = "table_describer"
@@ -21,8 +21,6 @@ MISSING_FIELD = "(none)"
 _WRITTEN_NUMBER = re.compile(r"(?<![\w.])\d+(?:[.,]\d+)?")
 # Any digits the inputs print count as printed, even glued to text: "p28d", "ε4", "Table2."
 _PRINTED_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
-# Control characters copied from a PDF would make Gemini's JSON answer invalid
-_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 # An answer that fails is asked again, naming invented numbers; the answers are
 # deterministic, so asking without saying what was wrong would repeat it
 MAX_ATTEMPTS = 2
@@ -132,5 +130,5 @@ def _render(prompt: PromptTemplate, table: TableToDescribe, correction: str) -> 
         "correction": correction,
     }
     return prompt.render_input(
-        **{name: _CONTROL_CHARACTERS.sub("", value) for name, value in fields.items()}
+        **{name: without_control_characters(value) for name, value in fields.items()}
     )

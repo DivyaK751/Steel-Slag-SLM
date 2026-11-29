@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from steel_slag_slm.llm.prompts import load_prompt
+from steel_slag_slm.llm.prompts import load_prompt, without_control_characters
 
 
 def _write_prompt(tmp_path: Path, template: str, variables: list[str]) -> None:
@@ -42,3 +42,7 @@ def test_screen_relevance_prompt_loads() -> None:
     prompt = load_prompt("screen_relevance")
     assert set(prompt.variables) == {"openalex_id", "title", "year", "keywords", "abstract"}
     assert "<paper>" in prompt.input_template
+
+
+def test_without_control_characters_keeps_tabs_and_newlines() -> None:
+    assert without_control_characters("CaO\x0c 45.2\t|\n| MgO\x00") == "CaO 45.2\t|\n| MgO"

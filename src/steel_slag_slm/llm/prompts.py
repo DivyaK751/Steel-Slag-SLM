@@ -1,5 +1,6 @@
 """Load versioned prompt templates from prompts/<name>.yaml."""
 
+import re
 import string
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +10,8 @@ import yaml
 from steel_slag_slm.config import PROJECT_ROOT
 
 PROMPTS_DIR = PROJECT_ROOT / "prompts"
+# Control characters copied from a PDF would make a model's JSON answer invalid
+_CONTROL_CHARACTERS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,3 +68,8 @@ def load_prompt(name: str, prompts_dir: Path = PROMPTS_DIR) -> PromptTemplate:
             f"don't match declared variables {sorted(prompt.variables)}"
         )
     return prompt
+
+
+def without_control_characters(text: str) -> str:
+    """Return text without the control characters (tabs and newlines stay) a PDF can carry."""
+    return _CONTROL_CHARACTERS.sub("", text)
