@@ -596,9 +596,13 @@ def passage_for_embedding(chunk: Chunk) -> str:
     every paper's tables and pulled paper selection toward the wrong papers. The reranker
     still reads them (docs/adr/004-table-descriptions.md).
     """
+    return _passage(chunk, with_title=chunk.kind == "table", text=text_without_description(chunk))
+
+
+def text_without_description(chunk: Chunk) -> str:
+    """Return the chunk's text without its table description lines: the paper's own words."""
     skipped = set(chunk.description_lines)
-    text = "\n".join(line for line in chunk.text.splitlines() if line not in skipped)
-    return _passage(chunk, with_title=chunk.kind == "table", text=text)
+    return "\n".join(line for line in chunk.text.splitlines() if line not in skipped)
 
 
 def passage_for_reranking(chunk: Chunk) -> str:

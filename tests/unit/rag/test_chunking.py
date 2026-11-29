@@ -8,6 +8,7 @@ from steel_slag_slm.rag.chunking import (
     passage_for_embedding,
     passage_for_reranking,
     table_texts,
+    text_without_description,
 )
 from steel_slag_slm.rag.token_budget import TokenBudget
 from steel_slag_slm.schemas import (
@@ -239,7 +240,9 @@ def test_paper_selection_skips_table_descriptions_but_the_reranker_reads_them() 
     )
     assert passage_for_embedding(table) == "Table 1. Composition\n| Oxide | CaO |\n| BOFS | 50 |"
     assert passage_for_reranking(table) == table.text
+    assert text_without_description(table) == "Table 1. Composition\n| Oxide | CaO |\n| BOFS | 50 |"
     assert text.description_lines == ()
+    assert text_without_description(text) == text.text
 
 
 def test_passage_for_embedding_puts_the_section_first() -> None:
