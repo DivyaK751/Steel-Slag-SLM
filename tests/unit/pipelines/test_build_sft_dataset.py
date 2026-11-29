@@ -61,7 +61,7 @@ def test_usable_pairs_drops_unfound_evidence_foreign_sources_and_unbacked_number
               evidence=["The mortar reached 42.5 MPa at 28 days."]),
     ])  # fmt: skip
 
-    assert [index for index, _ in usable_pairs(paper)] == [0, 3, 5, 6]
+    assert [index for index, _ in usable_pairs(paper)] == [0, 3, 6]
 
 
 def test_cite_sentences_labels_the_sentence_a_passage_supports() -> None:

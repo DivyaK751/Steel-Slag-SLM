@@ -54,18 +54,16 @@ def paper_split(paper_id: str, val_percent: int, test_percent: int) -> Split:
 def usable_pairs(paper: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
     """Return (index, pair) for the pairs worth training on, in the paper's order.
 
-    Dropped: pairs none of whose evidence was found in the paper (likely made up), and
-    paper-specific pairs whose evidence is not in English (the sources would be) or whose
-    answer has a number the evidence lacks (Gemini read the whole paper; the model would
-    learn to add numbers its sources don't hold).
+    Dropped: pairs none of whose evidence was found in the paper (likely made up), pairs
+    whose answer has a number the evidence lacks (the model would learn to state numbers
+    nothing backs), and paper-specific pairs whose evidence is not in English (the sources
+    would be).
     """
     kept = []
     for index, pair in enumerate(paper["questions"]):
-        if not evidence_was_found(pair):
+        if not evidence_was_found(pair) or not numbers_are_backed(pair):
             continue
-        if pair["scope"] == "paper_specific" and (
-            evidence_is_foreign(pair) or not numbers_are_backed(pair)
-        ):
+        if pair["scope"] == "paper_specific" and evidence_is_foreign(pair):
             continue
         kept.append((index, pair))
     return kept

@@ -592,17 +592,19 @@ class ChatEvent(BaseModel):
 class PaperQuestion(BaseModel):
     """One question-answer pair Gemini wrote from a paper, for fine-tuning the SLM."""
 
+    # Fields are in the order Gemini writes them: the scope sets the rules for the answer,
+    # and the evidence is chosen before the answer, so the answer is written from it
     question: str
+    # "general": steel slag knowledge that holds beyond this paper, trained without sources;
+    # "paper_specific": this paper's finding, trained with its evidence as the sources
+    scope: Literal["general", "paper_specific"]
+    evidence: list[str] = Field(default_factory=list)  # passages copied from the paper
     answer: str
     type: Literal[
         "concept", "material", "method", "result", "mechanism", "comparison", "conclusion"
     ]
     difficulty: Literal["recall", "understanding", "reasoning"]
     style: Literal["technical", "practitioner"]
-    # "general": holds beyond this paper and carries none of its numbers, so it can be trained
-    # on without the paper in the prompt; "paper_specific" needs the paper as evidence
-    scope: Literal["general", "paper_specific"]
-    evidence: list[str] = Field(default_factory=list)  # passages copied from the paper
 
 
 class PaperQuestionSet(BaseModel):

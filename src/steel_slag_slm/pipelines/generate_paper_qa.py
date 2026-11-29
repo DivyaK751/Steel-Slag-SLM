@@ -23,6 +23,7 @@ from google.adk.runners import Runner
 from steel_slag_slm.agents.paper_qa_writer import evidence_found, normalize_passage, write_paper_qa
 from steel_slag_slm.config import PaperQaSettings
 from steel_slag_slm.data import drive_storage, parsed_index
+from steel_slag_slm.data.paper_qa_pairs import numbers_are_backed
 from steel_slag_slm.data.parsed_document import parse_parsed_json
 from steel_slag_slm.llm.costs import estimate_cost_usd
 from steel_slag_slm.llm.prompts import PromptTemplate
@@ -49,6 +50,8 @@ class PaperQaReport:
     outcomes: Counter[str] = field(default_factory=Counter)
     questions: int = 0
     evidence_missing: int = 0  # pairs with a passage the paper's text does not contain
+    numbers_unbacked: int = 0  # pairs whose answer has a number its evidence lacks
+    scopes: Counter[str] = field(default_factory=Counter)
     spent_usd: float = 0.0
     stop_reason: str | None = None
 
@@ -206,6 +209,8 @@ async def _write_paper(run: _Run, paper_id: str, entry: Mapping[str, Any]) -> st
     for question in answer.result.questions:
         found = evidence_found(question.evidence, source)
         run.report.evidence_missing += not (found and all(found))
+        run.report.numbers_unbacked += not numbers_are_backed(question.model_dump())
+        run.report.scopes[question.scope] += 1
         questions.append({**question.model_dump(), "evidence_found": found})
     run.report.questions += len(questions)
     record = {
@@ -246,8 +251,14 @@ def format_paper_qa_summary(report: PaperQaReport, out_dir: Path) -> str:
         f"  {report.outcomes[key]:>5}  {label}" for key, label in _OUTCOMES if report.outcomes[key]
     ]
     lines.append(f"Pairs written: {report.questions}")
+    if report.questions:
+        lines.append("  " + ", ".join(f"{count} {scope}" for scope, count in report.scopes.items()))
     if report.evidence_missing:
         lines.append(f"  {report.evidence_missing} with evidence not found verbatim in the paper")
+    if report.numbers_unbacked:
+        lines.append(
+            f"  {report.numbers_unbacked} with a number in the answer but not the evidence"
+        )
     lines.append(f"Gemini cost: about ${report.spent_usd:.2f}")
     if report.stop_reason is not None:
         lines.append(f"Stopped early: {report.stop_reason}; rerun to continue")
