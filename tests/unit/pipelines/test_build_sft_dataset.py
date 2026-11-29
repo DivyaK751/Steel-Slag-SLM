@@ -132,3 +132,29 @@ def test_run_writes_one_jsonl_per_split(tmp_path: Path) -> None:
     )
     assert report.pairs_dropped == 0
     assert [m["role"] for m in written["train"][0]["messages"]] == ["system", "user", "assistant"]
+
+
+def test_run_adds_general_rewrites_without_numbers(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    settings.qa_dir.mkdir()
+    settings.general_dir.mkdir()
+    (settings.qa_dir / "W1.json").write_text(json.dumps(_paper("W1", [_pair("q0")])))
+    rewrite = {"type": "result", "difficulty": "recall", "style": "technical"}
+    rewrites = [
+        rewrite
+        | {"source_index": 4, "question": "Why?", "answer": "It can.", "has_numbers": False},
+        rewrite | {"source_index": 5, "question": "How?", "answer": "By 9%.", "has_numbers": True},
+    ]
+    (settings.general_dir / "W1.json").write_text(json.dumps({"pairs": rewrites}))
+
+    report = run_build_sft_dataset(settings, PROMPT)
+
+    rows = [
+        json.loads(line)
+        for split in ("train", "val", "test")
+        for line in (settings.output_dir / f"{split}.jsonl").open()
+    ]
+    generalized = [row for row in rows if row["kind"] == "generalized"]
+    assert [row["id"] for row in generalized] == ["W1-q04-gen"]
+    assert generalized[0]["messages"][1]["content"] == "Why?"
+    assert report.pairs_dropped == 0

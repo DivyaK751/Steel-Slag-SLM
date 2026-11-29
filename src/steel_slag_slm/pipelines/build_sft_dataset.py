@@ -133,6 +133,12 @@ def build_split_examples(
             sources, answer = _grounded(pair, distractors, paper["title"], rng)
             examples.append(_example(paper_id, index, pair, "grounded", prompt, sources, answer))
             grounded.append((paper_id, index, pair))
+        for rewrite in paper.get("generalized", []):
+            key = ("", " ".join(_TERM.findall(rewrite["question"].lower())))
+            if key not in seen:
+                seen.add(key)
+                index = rewrite["source_index"]
+                examples.append(_example(paper_id, index, rewrite, "generalized", prompt, None))
     examples += _refusals(grounded, usable, prompt, settings, rng)
     rng.shuffle(examples)
     return examples
@@ -185,14 +191,14 @@ def _example(
     paper_id: str,
     index: int,
     pair: dict[str, Any],
-    kind: Literal["general", "grounded", "refusal"],
+    kind: Literal["general", "generalized", "grounded", "refusal"],
     prompt: PromptTemplate,
     sources: str | None,
     answer: str | None = None,
 ) -> SftExample:
     question = pair["question"].strip()
     user = question if sources is None else prompt.render_input(question=question, sources=sources)
-    suffix = "-refusal" if kind == "refusal" else ""
+    suffix = {"refusal": "-refusal", "generalized": "-gen"}.get(kind, "")
     return SftExample(
         id=f"{paper_id}-q{index:02d}{suffix}",
         paper_id=paper_id,
@@ -225,6 +231,8 @@ def run_build_sft_dataset(
     """Read every paper's pairs, build the examples, and write <split>.jsonl per split."""
     out_dir = out_dir or settings.output_dir
     papers = [json.loads(path.read_text()) for path in sorted(settings.qa_dir.glob("W*.json"))]
+    for paper in papers:
+        paper["generalized"] = generalized_pairs(settings.general_dir, paper["paper_id"])
     by_split: dict[Split, list[dict[str, Any]]] = {split: [] for split in SPLITS}
     for paper in papers:
         split = paper_split(paper["paper_id"], settings.val_percent, settings.test_percent)
@@ -241,9 +249,17 @@ def run_build_sft_dataset(
         )
     total_pairs = sum(len(paper["questions"]) for paper in papers)
     answered = sum(count for split in SPLITS for kind, count in report.examples[split].items()
-                   if kind != "refusal")  # fmt: skip
+                   if kind in ("general", "grounded"))  # fmt: skip
     report.pairs_dropped = total_pairs - answered
     return report
+
+
+def generalized_pairs(general_dir: Path, paper_id: str) -> list[dict[str, Any]]:
+    """Return the paper's general rewrites that hold no number, or [] if it has none yet."""
+    path = general_dir / f"{paper_id}.json"
+    if not path.exists():
+        return []
+    return [pair for pair in json.loads(path.read_text())["pairs"] if not pair["has_numbers"]]
 
 
 def _write_jsonl(path: Path, examples: list[SftExample]) -> None:
@@ -256,16 +272,18 @@ def _write_jsonl(path: Path, examples: list[SftExample]) -> None:
 
 def format_sft_dataset_summary(report: SftDatasetReport, out_dir: Path) -> str:
     """Return a table of examples per split and kind, with a rough token count."""
-    lines = [f"Fine-tuning examples ({out_dir})", f"{'':8}{'papers':>8}{'general':>9}"
-             f"{'grounded':>10}{'refusal':>9}{'total':>8}{'~tokens':>10}"]  # fmt: skip
+    kinds = ("general", "generalized", "grounded", "refusal")
+    header = "".join(f"{name:>13}" for name in ("papers", *kinds, "total", "~tokens"))
+    lines = [f"Fine-tuning examples ({out_dir})", f"{'':6}{header}"]
     for split in SPLITS:
-        kinds = report.examples.get(split, Counter())
+        counts = report.examples.get(split, Counter())
+        row = [report.papers[split], *(counts[kind] for kind in kinds), counts.total()]
         lines.append(
-            f"{split:8}{report.papers[split]:>8}{kinds['general']:>9}{kinds['grounded']:>10}"
-            f"{kinds['refusal']:>9}{kinds.total():>8}{report.chars[split] // 4:>10,}"
-        )
+            f"{split:6}" + "".join(f"{value:>13,}" for value in row)
+            + f"{report.chars[split] // 4:>13,}"
+        )  # fmt: skip
     lines.append(
-        f"Pairs dropped (evidence not found, non-English sources, numbers not in the "
-        f"evidence, repeats): {report.pairs_dropped}"
+        f"Original pairs not used as they are (evidence not found, non-English sources, "
+        f"numbers not in the evidence, repeats): {report.pairs_dropped}"
     )
     return "\n".join(lines)
