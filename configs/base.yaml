@@ -266,7 +266,8 @@ registry:
 
 data_extraction:
   # Answers in rows, short enough for a whole paper in one call
-  prompt_name: extract_data_v9
+  # v10 also reads each table's description (describe-tables); v9 runs are its baseline
+  prompt_name: extract_data_v10
   # A paper whose answer is cut off at Gemini's output limit is asked again in two parts;
   # this prompt tells each part which sheets it covers
   part_prompt_name: extract_data_part

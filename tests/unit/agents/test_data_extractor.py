@@ -5,7 +5,13 @@ from typing import Any
 import pytest
 
 from steel_slag_slm.agents import data_extractor
-from steel_slag_slm.agents.data_extractor import NO_FIGURES, format_figures, merge_parts
+from steel_slag_slm.agents.data_extractor import (
+    NO_FIGURES,
+    NO_TABLE_DESCRIPTIONS,
+    format_figures,
+    format_table_descriptions,
+    merge_parts,
+)
 from steel_slag_slm.agents.runner import StructuredAnswer
 from steel_slag_slm.data.extraction_tables import (
     ALLOWED_VALUES,
@@ -18,6 +24,8 @@ from steel_slag_slm.data.extraction_tables import (
 from steel_slag_slm.exceptions import AgentOutputError
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
 from steel_slag_slm.schemas import (
+    ContentPlacement,
+    DescribedColumn,
     ExtractedFact,
     ExtractedLiterature,
     ExtractedMaterial,
@@ -26,9 +34,12 @@ from steel_slag_slm.schemas import (
     FigureReading,
     PaperExtraction,
     PaperFigure,
+    ParsedContentBlock,
     ParsedPaper,
     RowExtraction,
     TableColumn,
+    TableDescription,
+    TableTerm,
     TokenUsage,
 )
 
@@ -40,6 +51,7 @@ PROMPTS = [
         "extract_data_v3",
         "extract_data_v4",
         "extract_data_v9",
+        "extract_data_v10",
     )
 ]
 FILLED_BY_FACTS = [
@@ -75,8 +87,10 @@ def test_prompt_describes_every_column_with_its_unit_and_allowed_values(
 
 @pytest.mark.parametrize("prompt", PROMPTS, ids=lambda prompt: prompt.name)
 def test_extract_data_prompt_renders_the_paper_markdown(prompt: PromptTemplate) -> None:
-    figures = {"figures": "| x |"} if "figures" in prompt.variables else {}
-    message = prompt.render_input(openalex_id="W1", title="T", markdown="| a | {b} |", **figures)
+    optional = {
+        name: "| x |" for name in ("figures", "table_descriptions") if name in prompt.variables
+    }
+    message = prompt.render_input(openalex_id="W1", title="T", markdown="| a | {b} |", **optional)
     assert "| a | {b} |" in message
 
 
@@ -249,3 +263,40 @@ def test_a_cut_off_part_says_which_part_and_what_its_answer_held(
     message = str(raised.value)
     assert message.startswith("Part 2 of 2: cut (finish MAX_TOKENS)")
     assert "2 records (sheet_07 1, sheet_08 1), 2 experiment IDs" in message
+
+
+def _described_paper() -> ParsedPaper:
+    table = ParsedContentBlock(
+        kind="table",
+        label="table",
+        text="Table 2. Mix proportions of the concretes\n| Mix | SS (%) |\n|---|---|\n| M1 | 20 |",
+        placements=(ContentPlacement(4, (0.0, 0.0, 1.0, 1.0), "TOPLEFT"),),
+    )
+    text = ParsedContentBlock(kind="text", label="text", text="Methods.", placements=())
+    description = TableDescription(
+        summary="Mix proportions of concretes with steel slag replacing cement.",
+        columns=[DescribedColumn(label="SS (%)", meaning="steel slag share of binder")],
+        terms=[TableTerm(term="M1", meaning="mix with ground EAF slag")],
+    )
+    return ParsedPaper(
+        openalex_id="W1",
+        markdown="# Paper",
+        tables=(),
+        content_blocks=(text, table),
+        table_descriptions={1: description},
+    )
+
+
+def test_format_table_descriptions_heads_each_with_its_label_page_and_caption() -> None:
+    assert format_table_descriptions(_described_paper()) == (
+        "### Table 2, page 4\n"
+        "Caption: Table 2. Mix proportions of the concretes\n"
+        "Mix proportions of concretes with steel slag replacing cement.\n"
+        "Columns: SS (%): steel slag share of binder\n"
+        "Terms: M1: mix with ground EAF slag"
+    )
+
+
+def test_format_table_descriptions_says_so_when_no_table_is_described() -> None:
+    paper = ParsedPaper(openalex_id="W1", markdown="# Paper", tables=())
+    assert format_table_descriptions(paper) == NO_TABLE_DESCRIPTIONS
