@@ -604,6 +604,8 @@ def generate_paper_qa() -> None:
             parser.error(f"{flag} must be greater than zero")
     _setup_logging()
     _quiet_gemini_logs()
+    # ADK logs a full traceback for every failed call; the run logs one line per paper instead
+    logging.getLogger("google_adk").setLevel(logging.CRITICAL)
 
     gcp = load_gcp_settings()
     settings = load_paper_qa_settings()
