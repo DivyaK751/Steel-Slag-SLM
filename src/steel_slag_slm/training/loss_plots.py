@@ -83,4 +83,5 @@ def _draw(
     axes.tick_params(colors=_MUTED)
     for side in ("top", "right"):
         axes.spines[side].set_visible(False)
-    axes.legend(frameon=False, fontsize=9)
+    if axes.get_legend_handles_labels()[0]:  # no lines yet before the first log
+        axes.legend(frameon=False, fontsize=9)

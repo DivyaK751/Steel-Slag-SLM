@@ -527,10 +527,10 @@ sft_training:
   target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
   learning_rate: 1.0e-4
   epochs: 2
-  # 4 x 4 = 16 examples per optimizer step; if the first step runs out of GPU memory
-  # (the longest batch comes first), use 2 and 8
-  batch_size: 4
-  gradient_accumulation: 4
+  # 2 x 8 = 16 examples per optimizer step. 4 x 4 ran out of memory on the L4: the logits
+  # over Qwen's 152k-token vocabulary take about 3.3 GB in float32 for 4 long examples
+  batch_size: 2
+  gradient_accumulation: 8
   warmup_fraction: 0.03
   # About 1,090 steps in all: val loss (and a checkpoint) every 100, starting at step 0
   eval_steps: 100
