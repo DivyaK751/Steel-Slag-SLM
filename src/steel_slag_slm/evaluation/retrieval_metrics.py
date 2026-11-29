@@ -72,13 +72,15 @@ def contains_answer(chunk: Chunk, question: EvalQuestion) -> bool:
     return any(contains_value(chunk.text, value) for value in question.answer)
 
 
-def contains_value(text: str, value: str) -> bool:
+def contains_value(text: str, value: str, strict: bool = False) -> bool:
     """True when the text prints the value, ignoring case and spacing.
 
     A number counts only as a whole number, so "10.6" does not match "110.6" or "10.65".
+    The test sets still count "10" inside "10.6"; with strict it does not count either.
     """
     flat = " ".join(text.split())
-    return re.search(rf"(?<![\d.,]){re.escape(value)}(?!\d)", flat, re.IGNORECASE) is not None
+    after = r"(?![\d]|[.,]\d)" if strict else r"(?!\d)"
+    return re.search(rf"(?<![\d.,]){re.escape(value)}{after}", flat, re.IGNORECASE) is not None
 
 
 def chunk_grade(chunk: Chunk, question: EvalQuestion) -> int:

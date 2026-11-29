@@ -73,6 +73,9 @@ def test_contains_value_matches_phrases_across_spacing_and_whole_numbers_only():
     assert contains_value("| CaO | 45.2 |", "45.2")
     assert not contains_value("| CaO | 145.2 |", "45.2")
     assert not contains_value("| CaO | 45.21 |", "45.2")
+    assert contains_value("| CaO | 45.2 |", "45")  # how the test sets have always counted
+    assert not contains_value("| CaO | 45.2 |", "45", strict=True)
+    assert contains_value("| CaO | 45. |", "45", strict=True)
 
 
 def test_scores_report_the_right_paper_and_the_answer_separately():
