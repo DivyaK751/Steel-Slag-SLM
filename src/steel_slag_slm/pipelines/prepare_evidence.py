@@ -69,7 +69,8 @@ def build_route_tools(
     data_project: str | None = None,
 ) -> RouteTools:
     """The router's tools on the real data: the catalogue and sheets in BigQuery, and the
-    paper search passed in. The catalogue is read once, on first use.
+    paper search passed in. The catalogue is read once, on first use; lookup also reads the
+    slags it lacks straight from the sheets.
 
     data_project holds the tables when it differs from the client's (billing) project.
     """
@@ -85,10 +86,13 @@ def build_route_tools(
             profile, catalogue(), reference, catalogue_settings, similar_settings
         )
 
-    def lookup(entries: Sequence[SlagCatalogueEntry]) -> SlagLookup:
-        return lookup_slags(client, dataset_id, entries)
+    def lookup(
+        entries: Sequence[SlagCatalogueEntry] | None,
+        narrow: Callable[[SlagLookup], SlagLookup],
+    ) -> SlagLookup:
+        return lookup_slags(client, dataset_id, entries, catalogue(), narrow)
 
-    return RouteTools(similar, catalogue, lookup, paper_search)
+    return RouteTools(similar, lookup, paper_search)
 
 
 def prepare_evidence(

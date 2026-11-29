@@ -6,10 +6,11 @@ same form always gives the same calls and every routing decision can be tested.
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import Literal, get_args
 
 from steel_slag_slm.agents.question_form import FormColumn, QuestionForm
-from steel_slag_slm.agents.table_filters import filter_lookup, is_slag_level, select_slags
+from steel_slag_slm.agents.table_filters import filter_lookup, is_slag_level
 from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry
 from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.similar_slags import SimilarSlags, SlagProfile
@@ -17,6 +18,10 @@ from steel_slag_slm.rag.slag_lookup import SlagLookup
 from steel_slag_slm.schemas import SteelSlagType
 
 ToolName = Literal["similar_slags", "lookup", "paper_search"]
+# lookup's input: the slags to read (None: every slag in the tables) and how to narrow them
+LookupTool = Callable[
+    [Sequence[SlagCatalogueEntry] | None, Callable[[SlagLookup], SlagLookup]], SlagLookup
+]
 _SLAG_TYPE_COLUMN = "steel_slag_type"
 _UNKNOWN_TYPE = "Other Steel Slag"
 
@@ -24,7 +29,7 @@ _UNKNOWN_TYPE = "Other Steel Slag"
 @dataclass(frozen=True, slots=True)
 class ToolCall:
     """One tool to run. lookup reads the similar slags when after_similar is set, otherwise
-    the catalogue slags chosen by the form's filters."""
+    every slag in the tables; either way the form's filters then narrow the rows."""
 
     tool: ToolName
     after_similar: bool = False
@@ -45,8 +50,7 @@ class RouteTools:
     """The tools the router calls, passed in so routing can be tested without data stores."""
 
     similar_slags: Callable[[SlagProfile], SimilarSlags]
-    catalogue: Callable[[], Sequence[SlagCatalogueEntry]]
-    lookup: Callable[[Sequence[SlagCatalogueEntry]], SlagLookup]
+    lookup: LookupTool
     paper_search: Callable[[str, int], list[SearchHit]]
 
 
@@ -109,7 +113,7 @@ def plan_route(
 
     - chat or off-topic: no tools.
     - about the user's slag, or a composition given: similar slags, then lookup on them.
-    - names columns or result filters: lookup on the catalogue slags the filters choose;
+    - names columns or result filters: lookup on every slag, narrowed by the filters;
       a reasoning question with no filters skips it (nothing would narrow the lookup).
     - not values-only, or nothing above applies: paper search too.
     """
@@ -215,9 +219,14 @@ def _lookup(
     columns: Sequence[FormColumn],
     similar: SimilarSlags | None,
 ) -> SlagLookup:
+    slags = None  # every slag in the tables
     if call.after_similar:
         slags = [match.entry for match in similar.matches] if similar else []
-    else:
-        slags = select_slags(tools.catalogue(), form.filters, columns)
-    found = tools.lookup(slags)
-    return filter_lookup(found, form.filters, form.properties, columns)
+    narrow = partial(
+        filter_lookup,
+        filters=form.filters,
+        properties=form.properties,
+        columns=columns,
+        slag_filters=not call.after_similar,  # the similar slags were matched on them already
+    )
+    return tools.lookup(slags, narrow)

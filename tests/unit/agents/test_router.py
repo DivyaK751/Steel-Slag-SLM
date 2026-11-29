@@ -129,15 +129,18 @@ class Recorder:
             check = ProfileCheck({}, (), 100.0, ())
             return SimilarSlags(check, found, None if found else "No EAF slag to compare")
 
-        def lookup(entries):
-            self.asked.append(("lookup", [e.source_id for e in entries]))
-            return _lookup_of(entries)
+        def lookup(entries, narrow):
+            # None asks for every slag in the tables; here those are W2's
+            self.asked.append(
+                ("lookup", None if entries is None else [e.source_id for e in entries])
+            )
+            return narrow(_lookup_of([_entry("W2")] if entries is None else entries))
 
         def search(query, top_k):
             self.asked.append(("search", query))
             return [SearchHit(0.9, Chunk("W9", "text", "Results", "Strength rose.", 0))]
 
-        return RouteTools(similar, lambda: [_entry("W2")], lookup, search)
+        return RouteTools(similar, lookup, search)
 
 
 def test_running_my_slag_looks_up_exactly_the_similar_slags():
@@ -191,7 +194,7 @@ def _run_values_only(
     """Run a values-only question whose lookup returns found; give the tools run and notes."""
     recorder = Recorder()
     tools = recorder.tools()
-    tools = RouteTools(tools.similar_slags, tools.catalogue, lambda _: found, tools.paper_search)
+    tools = RouteTools(tools.similar_slags, lambda *_: found, tools.paper_search)
     form = _form(properties=properties or [STRENGTH], values_only=True)
     plan = plan_route(form, None, COLUMNS)
     results = run_route("q", plan, form, tools, COLUMNS, 15, min_lookup_papers=2)

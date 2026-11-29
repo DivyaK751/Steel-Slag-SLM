@@ -35,7 +35,7 @@ def _tools(searched: list[str]) -> RouteTools:
     def unused(*_: Any) -> Any:
         raise AssertionError("the tables should not be read for a why question")
 
-    return RouteTools(unused, lambda: [], lambda _: SlagLookup([], [], []), search)
+    return RouteTools(unused, lambda *_: SlagLookup([], [], []), search)
 
 
 def test_a_why_question_is_read_routed_to_paper_search_and_packaged():
@@ -76,7 +76,7 @@ def test_an_age_without_a_column_uses_the_nearest_and_searches_the_papers():
         "search_query": "14-day strength of steel slag concrete",
     })  # fmt: skip
     tools = RouteTools(
-        lambda _: None, lambda: [], lambda _: SlagLookup([], [], []),
+        lambda _: None, lambda *_: SlagLookup([], [], []),
         lambda query, top_k: searched.append(query) or [HIT],
     )  # fmt: skip
 

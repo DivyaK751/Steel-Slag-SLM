@@ -3,8 +3,11 @@ from typing import Any
 
 from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry
 from steel_slag_slm.rag.slag_lookup import (
+    add_sources,
     build_lookup,
+    entries_with_rows,
     index_locations,
+    lookup_slags,
     render_evidence,
     select_slag_rows,
 )
@@ -65,9 +68,8 @@ def test_build_lookup_keeps_sheet_names_headers_and_pages_and_drops_empty_cells(
         {**_row(), "fact_or_data_element": "Compressive_Strength_28d_MPa",
          "page_or_table_or_figure": "p. 6, Table 3"}
     ]  # fmt: skip
-    lookup = build_lookup(
-        [SLAG], {"sheet_06_concrete_performance": [performance]}, [CITATION], provenance
-    )
+    found = build_lookup([SLAG], {"sheet_06_concrete_performance": [performance]})
+    lookup = add_sources(found, [CITATION], provenance)
     [row] = lookup.slags[0].rows_by_sheet["6 Concrete Performance"]
     assert row.values == {"SCM_Replacement_pct": "20", "Compressive_Strength_28d_MPa": "41"}
     assert row.mix_id == "M20"
@@ -83,7 +85,7 @@ def test_build_lookup_summarises_numeric_columns_across_slags() -> None:
         _row(compressive_strength_28d_mpa="32-40"),
         _row(material_id="MAT-0002", compressive_strength_28d_mpa="48"),
     ]
-    lookup = build_lookup([SLAG, second], {"sheet_06_concrete_performance": rows}, [], [])
+    lookup = build_lookup([SLAG, second], {"sheet_06_concrete_performance": rows})
     [summary] = lookup.summaries
     assert (summary.column, summary.low, summary.high) == ("Compressive_Strength_28d_MPa", 32, 48)
     assert (summary.value_count, summary.study_count, summary.sources) == (2, 1, ("S1", "S2"))
@@ -92,14 +94,43 @@ def test_build_lookup_summarises_numeric_columns_across_slags() -> None:
 def test_build_lookup_gives_rows_shared_by_two_slags_only_to_the_first() -> None:
     sibling = replace(SLAG, experiment_id="EXP-0009")
     rows = [_row(compressive_strength_28d_mpa="41")]
-    lookup = build_lookup([SLAG, sibling], {"sheet_06_concrete_performance": rows}, [], [])
+    lookup = build_lookup([SLAG, sibling], {"sheet_06_concrete_performance": rows})
     assert [len(slag.rows_by_sheet) for slag in lookup.slags] == [1, 0]
 
 
 def test_render_evidence_cites_every_row_and_states_missing_sheets() -> None:
     rows = [_row(mix_id="M20", compressive_strength_28d_mpa="41")]
-    lookup = build_lookup([SLAG], {"sheet_06_concrete_performance": rows}, [CITATION], [])
+    found = build_lookup([SLAG], {"sheet_06_concrete_performance": rows})
+    lookup = add_sources(found, [CITATION], [])
     text = render_evidence(lookup)
     assert "[S1] W1 MAT-0001 (EAF): EAF slag as SCM (2023). A. Author. https://doi.org/10/x" in text
     assert "- [S1 EXP-0002 / M20] Compressive_Strength_28d_MPa: 41" in text
     assert "## 8 Carbon Uptake\nNo data for these slags." in text
+
+
+def test_materials_missing_from_the_catalogue_get_a_stand_in_slag() -> None:
+    rows = {
+        "sheet_06_concrete_performance": [
+            _row(compressive_strength_28d_mpa="41"),
+            _row(material_id="MAT-0007", steel_slag_type="BOF", compressive_strength_28d_mpa="30"),
+        ]
+    }
+    entries = entries_with_rows([SLAG], rows)
+    assert [(e.material_id, e.steel_slag_type) for e in entries] == [
+        ("MAT-0001", "EAF"), ("MAT-0007", "BOF"),
+    ]  # fmt: skip
+    lookup = build_lookup(entries, rows)
+    assert len(lookup.slags[1].rows_by_sheet["6 Concrete Performance"]) == 1
+    assert "- [S2] No chemistry reported" in render_evidence(lookup)
+
+
+def test_chemistry_rows_are_read_for_filtering_but_not_shown() -> None:
+    rows = {"sheet_02_feedstock_chemistry": [_row(experiment_id="EXP-0001", cao_pct="38")]}
+    lookup = build_lookup([SLAG], rows)
+    assert list(lookup.slags[0].rows_by_sheet) == ["2 Feedstock Chemistry"]
+    assert "CaO_pct: 38" not in render_evidence(lookup)
+
+
+def test_looking_up_no_slags_reads_nothing() -> None:
+    lookup = lookup_slags(None, "p.d", [], [], lambda found: found)  # type: ignore[arg-type]
+    assert lookup.slags == []

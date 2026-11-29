@@ -37,7 +37,7 @@ def _assistant(reader_answer: dict[str, Any], searched: list[str]) -> Assistant:
         searched.append(query)
         return [SearchHit(0.9, Chunk("W7", "text", "Results", "28-day strength was 41 MPa.", 0))]
 
-    tools = RouteTools(lambda _: None, lambda: [], lambda _: SlagLookup([], [], []), search)  # type: ignore[arg-type,return-value]
+    tools = RouteTools(lambda _: None, lambda *_: SlagLookup([], [], []), search)  # type: ignore[arg-type,return-value]
     return Assistant(
         reader=FixedReader(reader_answer),
         read_prompt=load_prompt("read_question"),
