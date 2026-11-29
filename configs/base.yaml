@@ -511,6 +511,32 @@ sft_dataset:
   refusal_fraction: 0.1
   seed: 42
 
+# QLoRA fine-tuning of the base model on sft_dataset's examples (train-sft, run on the L4 VM)
+sft_training:
+  base_model: Qwen/Qwen3-8B
+  data_dir: data/processed/sft
+  output_dir: models/qwen3_8b_slag_lora
+  # A copy of the loss plot for the weekly report
+  figure_path: reports/figures/sft_loss_curves.png
+  # The longest example is about 1,450 tokens; a longer one would be left out, not cut
+  max_length: 2048
+  # LoRA on every attention and MLP projection; alpha = 2 x rank, the usual scale
+  lora_rank: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  learning_rate: 1.0e-4
+  epochs: 2
+  # 4 x 4 = 16 examples per optimizer step; if the first step runs out of GPU memory
+  # (the longest batch comes first), use 2 and 8
+  batch_size: 4
+  gradient_accumulation: 4
+  warmup_fraction: 0.03
+  # About 1,090 steps in all: val loss (and a checkpoint) every 100, starting at step 0
+  eval_steps: 100
+  logging_steps: 10
+  seed: 42
+
 table_description:
   prompt_name: describe_table
   model: null  # null = use llm.model

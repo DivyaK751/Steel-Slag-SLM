@@ -272,6 +272,28 @@ class SftDatasetSettings(BaseModel):
     seed: int  # fixes which distractors and refusals are drawn, so a rebuild is identical
 
 
+class SftTrainingSettings(BaseModel):
+    """How the base model is fine-tuned with QLoRA on the chat examples."""
+
+    base_model: str  # Hugging Face model id
+    data_dir: Path  # sft_dataset.output_dir: train.jsonl and val.jsonl
+    output_dir: Path  # checkpoints, the final adapter, the loss log and plot
+    figure_path: Path  # a copy of the loss plot
+    max_length: int = Field(gt=0)  # tokens; longer examples are left out, never cut
+    lora_rank: int = Field(gt=0)
+    lora_alpha: int = Field(gt=0)
+    lora_dropout: float = Field(ge=0, lt=1)
+    target_modules: list[str]
+    learning_rate: float = Field(gt=0)
+    epochs: float = Field(gt=0)
+    batch_size: int = Field(gt=0)  # examples per forward pass
+    gradient_accumulation: int = Field(gt=0)  # forward passes per optimizer step
+    warmup_fraction: float = Field(ge=0, lt=1)
+    eval_steps: int = Field(gt=0)
+    logging_steps: int = Field(gt=0)
+    seed: int
+
+
 class TokenPrices(BaseModel):
     """List prices of one Gemini model, in US$ per million tokens."""
 
@@ -694,6 +716,15 @@ def load_sft_dataset_settings(config_path: Path = BASE_CONFIG_PATH) -> SftDatase
     section = _read_base_config(config_path)["sft_dataset"]
     folders = {key: PROJECT_ROOT / section[key] for key in ("qa_dir", "general_dir", "output_dir")}
     return SftDatasetSettings(**{**section, **folders})
+
+
+def load_sft_training_settings(config_path: Path = BASE_CONFIG_PATH) -> SftTrainingSettings:
+    """Build the fine-tuning settings; both folders are under the project."""
+    section = _read_base_config(config_path)["sft_training"]
+    folders = {
+        key: PROJECT_ROOT / section[key] for key in ("data_dir", "output_dir", "figure_path")
+    }
+    return SftTrainingSettings(**{**section, **folders})
 
 
 def load_paper_qa_general_settings(
