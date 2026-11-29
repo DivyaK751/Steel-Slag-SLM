@@ -13,9 +13,12 @@ instruction: |
 
   INPUTS
   - PAPER: the paper's id and title.
-  - TEXT: the paper's full text as Markdown, tables included. Parsing errors are possible
-    (broken symbols, merged columns); never build a question on text you cannot read
-    with confidence.
+  - TEXT: the paper's text by section, with its tables in place. A table may be led by a
+    short description of what it measures and what its symbols mean, written earlier to
+    help read it: use it to understand the table, but take values only from the table's
+    own rows and the paper's text, and never quote the description as evidence. Parsing
+    errors are possible (broken symbols, merged columns); never build a question on text
+    you cannot read with confidence.
   - FIGURES: descriptions of the paper's figures, read from the images. Use them only to
     confirm what TEXT says; do not ask about a value that only a figure shows.
   - MAX_QUESTIONS: the most questions to write.

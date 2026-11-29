@@ -26,18 +26,20 @@ from steel_slag_slm.data import drive_storage, parsed_index
 from steel_slag_slm.data.parsed_document import parse_parsed_json
 from steel_slag_slm.llm.costs import estimate_cost_usd
 from steel_slag_slm.llm.prompts import PromptTemplate
-from steel_slag_slm.rag.chunking import figure_texts
+from steel_slag_slm.rag.chunking import build_chunks, figure_texts
 from steel_slag_slm.schemas import ParsedPaper
 
 logger = logging.getLogger(__name__)
 # This many papers failing in a row means Gemini itself is unreachable (login, quota, outage)
 MAX_FAILURE_STREAK = 10
-# The reference list is cut off; it only looks like a heading this far into the paper
-_REFERENCES = re.compile(
-    r"^#{1,6}\s*(?:\d+\.?\s*)?(?:references|bibliography|literature cited)\s*$",
-    re.IGNORECASE | re.MULTILINE,
+# Sections left out of the text Gemini reads: they hold no findings to ask about
+_SKIPPED_SECTIONS = re.compile(
+    r"\b(?:references|bibliography|literature cited|acknowledge?ments?)\b", re.IGNORECASE
 )
-MIN_REFERENCES_POSITION = 0.3
+# The paper is read through the search index's chunking, so tables come with their
+# descriptions; chunks this large keep each paragraph run and table whole
+TEXT_CHUNK_CHARS = 4000
+TABLE_CHUNK_CHARS = 20000
 FIGURE_CHARS = 4000  # per figure reading
 
 
@@ -149,12 +151,22 @@ def is_done(path: Path, prompt: PromptTemplate) -> bool:
     )
 
 
-def strip_references(markdown: str) -> str:
-    """Cut the reference list (and anything after it) from a paper's Markdown."""
-    for match in _REFERENCES.finditer(markdown):
-        if match.start() >= MIN_REFERENCES_POSITION * len(markdown):
-            return markdown[: match.start()].rstrip()
-    return markdown
+def paper_text(paper: ParsedPaper) -> str:
+    """Return the paper's text and tables in reading order, as the search index reads them.
+
+    Each table is led by its Gemini description when it has one. Figures are left out (see
+    figures_text), and so are the reference list and acknowledgements.
+    """
+    parts: list[str] = []
+    section = ""
+    for chunk in build_chunks(paper, TEXT_CHUNK_CHARS, TABLE_CHUNK_CHARS):
+        if chunk.kind == "figure" or _SKIPPED_SECTIONS.search(chunk.section):
+            continue
+        if chunk.section and chunk.section != section:
+            parts.append(f"## {chunk.section}")
+        section = chunk.section
+        parts.append(chunk.text)
+    return "\n\n".join(parts)
 
 
 def figures_text(paper: ParsedPaper) -> str:
@@ -172,7 +184,7 @@ async def _write_paper(run: _Run, paper_id: str, entry: Mapping[str, Any]) -> st
             drive_storage.download_file, run.service, entry["json_file_id"]
         )
     paper = parse_parsed_json(content)
-    text = strip_references(paper.markdown)
+    text = paper_text(paper)
     truncated = len(text) > run.settings.max_paper_chars
     text = text[: run.settings.max_paper_chars]
     figures = figures_text(paper)

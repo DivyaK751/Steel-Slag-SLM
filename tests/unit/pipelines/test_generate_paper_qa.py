@@ -5,7 +5,8 @@ import pytest
 
 from steel_slag_slm.agents.paper_qa_writer import evidence_found, normalize_passage
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
-from steel_slag_slm.pipelines.generate_paper_qa import is_done, select_papers, strip_references
+from steel_slag_slm.pipelines.generate_paper_qa import is_done, paper_text, select_papers
+from steel_slag_slm.schemas import ParsedPaper
 
 PROMPT = PromptTemplate("generate_paper_qa", 3, "d", "i", "{x}", ("x",))
 
@@ -18,17 +19,20 @@ def test_prompt_loads_with_its_variables() -> None:
     }  # fmt: skip
 
 
-def test_strip_references_cuts_the_reference_list() -> None:
-    body = "## 1. Introduction\n" + "Slag text. " * 50
-    markdown = f"{body}\n## References\n[1] A. Author, 2020."
+def test_paper_text_keeps_sections_and_tables_and_drops_back_matter() -> None:
+    table = "| Oxide | wt% |\n|---|---|\n| CaO | 45.2 |"
+    markdown = (
+        "## 1. Introduction\n\nSteel slag is a by-product.\n\n## 2. Results\n\n"
+        f"The strength was 42.3 MPa.\n\n{table}\n\n## Acknowledgements\n\nFunded by X.\n\n"
+        "## References\n\n[1] A. Author, Slag, 2020.\n"
+    )
 
-    assert strip_references(markdown) == body.rstrip()
+    text = paper_text(ParsedPaper("W1", markdown, (table,)))
 
-
-def test_strip_references_keeps_an_early_references_heading() -> None:
-    markdown = "## References\nlisted in a table of contents\n" + "Slag text. " * 50
-
-    assert strip_references(markdown) == markdown
+    assert "## 2. Results" in text
+    assert "| CaO | 45.2 |" in text
+    assert "Funded by X" not in text
+    assert "A. Author" not in text
 
 
 def test_evidence_matches_despite_markup_case_and_subscripts() -> None:
