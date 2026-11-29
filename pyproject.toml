@@ -51,6 +51,7 @@ describe-tables = "steel_slag_slm.cli:describe_tables"
 generate-paper-qa = "steel_slag_slm.cli:generate_paper_qa"
 generalize-paper-qa = "steel_slag_slm.cli:generalize_paper_qa"
 build-sft-dataset = "steel_slag_slm.cli:build_sft_dataset"
+train-sft = "steel_slag_slm.cli:train_sft"
 answer = "steel_slag_slm.cli:answer"
 
 [dependency-groups]

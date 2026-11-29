@@ -51,6 +51,7 @@ from steel_slag_slm.config import (
     load_screening_settings,
     load_settings,
     load_sft_dataset_settings,
+    load_sft_training_settings,
     load_slag_catalogue_settings,
     load_slag_reference,
     load_table_description_settings,
@@ -725,6 +726,31 @@ def build_sft_dataset() -> None:
     out_dir = args.out_dir or settings.output_dir
     report = run_build_sft_dataset(settings, load_prompt(settings.prompt_name), out_dir)
     print(format_sft_dataset_summary(report, out_dir))
+
+
+def train_sft() -> None:
+    """Fine-tune the base model with QLoRA on build-sft-dataset's examples (needs a GPU)."""
+    # Imported here: the training libraries are only installed with `uv sync --group train`
+    from steel_slag_slm.pipelines.train_sft import format_train_sft_summary, run_train_sft
+
+    parser = argparse.ArgumentParser(description=train_sft.__doc__)
+    parser.add_argument(
+        "--out-dir", type=Path, default=None, help="default: sft_training.output_dir"
+    )
+    parser.add_argument(
+        "--max-steps", type=int, default=None, help="stop after this many steps (a quick check)"
+    )
+    parser.add_argument(
+        "--resume", action="store_true", help="continue from the last checkpoint in --out-dir"
+    )
+    args = parser.parse_args()
+    _setup_logging()
+    settings = load_sft_training_settings()
+    out_dir = args.out_dir or settings.output_dir
+    # A quick check must not overwrite the report's figure
+    figure_path = None if args.max_steps else settings.figure_path
+    report = run_train_sft(settings, out_dir, figure_path, args.max_steps, args.resume)
+    print(format_train_sft_summary(report, out_dir))
 
 
 def _parse_shard(parser: argparse.ArgumentParser, text: str) -> tuple[int, int]:
