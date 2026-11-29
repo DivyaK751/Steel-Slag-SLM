@@ -17,7 +17,12 @@ from pathlib import Path
 from typing import Any, Literal
 
 from steel_slag_slm.config import SftDatasetSettings
-from steel_slag_slm.data.language_filter import foreign_script
+from steel_slag_slm.data.paper_qa_pairs import (
+    NUMBER,
+    evidence_is_foreign,
+    evidence_was_found,
+    numbers_are_backed,
+)
 from steel_slag_slm.llm.prompts import PromptTemplate
 from steel_slag_slm.schemas import ChatMessage, SftExample
 
@@ -31,8 +36,7 @@ REFUSALS = (
 )
 # A sentence cites a passage that shares a number with it, or this share of its words
 MIN_SHARED_WORDS = 0.5
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
-_TERM = re.compile(rf"[a-z]{{4,}}|{_NUMBER.pattern}")
+_TERM = re.compile(rf"[a-z]{{4,}}|{NUMBER.pattern}")
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[A-Z0-9(])")
 
 
@@ -56,12 +60,10 @@ def usable_pairs(paper: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
     """
     kept = []
     for index, pair in enumerate(paper["questions"]):
-        if not any(pair.get("evidence_found", [])):
+        if not evidence_was_found(pair):
             continue
-        evidence = " ".join(pair["evidence"])
         if pair["scope"] == "paper_specific" and (
-            foreign_script(evidence)
-            or not set(_NUMBER.findall(pair["answer"])) <= set(_NUMBER.findall(evidence))
+            evidence_is_foreign(pair) or not numbers_are_backed(pair)
         ):
             continue
         kept.append((index, pair))

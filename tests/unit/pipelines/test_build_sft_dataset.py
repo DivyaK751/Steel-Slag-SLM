@@ -19,7 +19,8 @@ PROMPT = load_prompt("sft_answer")
 
 def _settings(tmp_path: Path, **changes: Any) -> SftDatasetSettings:
     values: dict[str, Any] = {
-        "qa_dir": tmp_path / "qa", "output_dir": tmp_path / "sft", "prompt_name": "sft_answer",
+        "qa_dir": tmp_path / "qa", "general_dir": tmp_path / "general",
+        "output_dir": tmp_path / "sft", "prompt_name": "sft_answer",
         "val_percent": 5, "test_percent": 5, "distractor_questions": 2,
         "refusal_fraction": 0.5, "seed": 1,
     }  # fmt: skip

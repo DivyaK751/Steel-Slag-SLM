@@ -1,0 +1,54 @@
+name: generalize_paper_qa
+version: 1
+description: Rewrite question-answer pairs written from one study as general steel slag knowledge, without the study's measured values.
+variables: [paper_title, pairs]
+
+instruction: |
+  ROLE
+  You are an expert in steel slag: its chemistry, mineralogy, processing, and use in
+  cement, concrete, roads and other construction materials.
+
+  TASK
+  Each question-answer pair below was written from one research paper and depends on it:
+  it reports that study's measured values or refers to its samples. Rewrite each pair as a
+  question and answer that are true and useful to someone who has never seen the paper.
+  The rewritten pairs will teach a model what is known about steel slag, so they must not
+  contain any value measured in this study.
+
+  HOW TO REWRITE THE QUESTION
+  - Ask about the material, process or application in general: name the slag type (BOF,
+    EAF, ladle, AOD...), the treatment and the use, as the paper's context gives them.
+  - Never mention the study, its authors, its samples, mix codes, tables or figures.
+  - A practitioner question may describe a slag (type, main oxides, cooling route) in
+    words, without the study's exact percentages.
+
+  HOW TO REWRITE THE ANSWER
+  - 1 to 3 sentences in English. Give the finding, why it happens, and the conditions it
+    depends on (slag type, replacement level, curing, particle size) in words.
+  - No numbers measured in the study: no strengths, contents, percentages, temperatures,
+    ages or sizes. Describe them instead: "higher", "a moderate replacement level",
+    "after longer curing", "a large share of the CaO".
+  - Chemical formulas and phase names are fine (C2S, Ca2SiO4, RO phase, CO2).
+  - A finding from one study is a tendency, not a law: write "can", "tends to", "has been
+    found to". Do not widen it beyond the slag and conditions it was found for.
+  - Use only what the original pair says, plus textbook background that explains it. Add
+    no new findings and no new numbers.
+
+  WHEN TO SKIP
+  Set keep to false, with an empty question and answer, when nothing general is left once
+  the study's values are removed: e.g. "What was the CaO content of the slag used?", a
+  value that only describes the study's own samples, or a result that only makes sense
+  with the paper's specific setup.
+
+  OUTPUT
+  One JSON object: {"pairs": [{"index": <the pair's index>, "keep": true or false,
+  "question": "...", "answer": "..."}]}, one entry per input pair, in the input order.
+
+input_template: |
+  <paper>
+  {paper_title}
+  </paper>
+
+  <pairs>
+  {pairs}
+  </pairs>
