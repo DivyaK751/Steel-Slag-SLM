@@ -19,8 +19,10 @@ from typing import Any, Literal
 from steel_slag_slm.config import SftDatasetSettings
 from steel_slag_slm.data.paper_qa_pairs import (
     NUMBER,
-    evidence_is_foreign,
     evidence_was_found,
+    has_standalone_numbers,
+    is_about_steel_slag,
+    needs_generalizing,
     numbers_are_backed,
 )
 from steel_slag_slm.llm.prompts import PromptTemplate
@@ -53,16 +55,17 @@ def paper_split(paper_id: str, val_percent: int, test_percent: int) -> Split:
 def usable_pairs(paper: dict[str, Any]) -> list[tuple[int, dict[str, Any]]]:
     """Return (index, pair) for the pairs worth training on, in the paper's order.
 
-    Dropped: pairs none of whose evidence was found in the paper (likely made up), pairs
-    whose answer has a number the evidence lacks (the model would learn to state numbers
-    nothing backs), and paper-specific pairs whose evidence is not in English (the sources
-    would be).
+    Dropped: pairs not about steel slag, and pairs none of whose evidence was found in the
+    paper (likely made up). Also left out, since generalize-paper-qa rewrites them without
+    numbers: pairs whose answer has a number the evidence lacks, general pairs with any
+    number (trained without sources, the model would recite one study's values), and
+    paper-specific pairs whose evidence is not in English (the sources would be).
     """
     kept = []
     for index, pair in enumerate(paper["questions"]):
-        if not evidence_was_found(pair) or not numbers_are_backed(pair):
+        if not evidence_was_found(pair) or not is_about_steel_slag(pair):
             continue
-        if pair["scope"] == "paper_specific" and evidence_is_foreign(pair):
+        if not numbers_are_backed(pair) or needs_generalizing(pair):
             continue
         kept.append((index, pair))
     return kept
@@ -131,6 +134,12 @@ def build_split_examples(
             sources, answer = _grounded(pair, distractors, paper["title"], rng)
             examples.append(_example(paper_id, index, pair, "grounded", prompt, sources, answer))
             grounded.append((paper_id, index, pair))
+        for rewrite in paper.get("generalized", []):
+            key = ("", " ".join(_TERM.findall(rewrite["question"].lower())))
+            if key not in seen:
+                seen.add(key)
+                index = rewrite["source_index"]
+                examples.append(_example(paper_id, index, rewrite, "generalized", prompt, None))
     examples += _refusals(grounded, usable, prompt, settings, rng)
     rng.shuffle(examples)
     return examples
@@ -183,14 +192,14 @@ def _example(
     paper_id: str,
     index: int,
     pair: dict[str, Any],
-    kind: Literal["general", "grounded", "refusal"],
+    kind: Literal["general", "generalized", "grounded", "refusal"],
     prompt: PromptTemplate,
     sources: str | None,
     answer: str | None = None,
 ) -> SftExample:
     question = pair["question"].strip()
     user = question if sources is None else prompt.render_input(question=question, sources=sources)
-    suffix = "-refusal" if kind == "refusal" else ""
+    suffix = {"refusal": "-refusal", "generalized": "-gen"}.get(kind, "")
     return SftExample(
         id=f"{paper_id}-q{index:02d}{suffix}",
         paper_id=paper_id,
@@ -223,6 +232,8 @@ def run_build_sft_dataset(
     """Read every paper's pairs, build the examples, and write <split>.jsonl per split."""
     out_dir = out_dir or settings.output_dir
     papers = [json.loads(path.read_text()) for path in sorted(settings.qa_dir.glob("W*.json"))]
+    for paper in papers:
+        paper["generalized"] = generalized_pairs(settings.general_dir, paper["paper_id"])
     by_split: dict[Split, list[dict[str, Any]]] = {split: [] for split in SPLITS}
     for paper in papers:
         split = paper_split(paper["paper_id"], settings.val_percent, settings.test_percent)
@@ -244,6 +255,16 @@ def run_build_sft_dataset(
     return report
 
 
+def generalized_pairs(general_dir: Path, paper_id: str) -> list[dict[str, Any]]:
+    """Return the paper's general rewrites that hold no number, or [] if it has none yet."""
+    path = general_dir / f"{paper_id}.json"
+    if not path.exists():
+        return []
+    pairs = json.loads(path.read_text())["pairs"]
+    # Checked again here, not read from the file, so a fixed check applies to old files too
+    return [pair for pair in pairs if not has_standalone_numbers(pair["answer"])]
+
+
 def _write_jsonl(path: Path, examples: list[SftExample]) -> None:
     temporary = path.with_suffix(".jsonl.tmp")
     with temporary.open("w", encoding="utf-8") as file:
@@ -254,7 +275,7 @@ def _write_jsonl(path: Path, examples: list[SftExample]) -> None:
 
 def format_sft_dataset_summary(report: SftDatasetReport, out_dir: Path) -> str:
     """Return a table of examples per split and kind, with a rough token count."""
-    kinds = ("general", "grounded", "refusal")
+    kinds = ("general", "generalized", "grounded", "refusal")
     header = "".join(f"{name:>13}" for name in ("papers", *kinds, "total", "~tokens"))
     lines = [f"Fine-tuning examples ({out_dir})", f"{'':6}{header}"]
     for split in SPLITS:

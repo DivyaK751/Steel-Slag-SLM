@@ -49,6 +49,7 @@ read-figures = "steel_slag_slm.cli:read_figures"
 export-parsed = "steel_slag_slm.cli:export_parsed"
 describe-tables = "steel_slag_slm.cli:describe_tables"
 generate-paper-qa = "steel_slag_slm.cli:generate_paper_qa"
+generalize-paper-qa = "steel_slag_slm.cli:generalize_paper_qa"
 build-sft-dataset = "steel_slag_slm.cli:build_sft_dataset"
 answer = "steel_slag_slm.cli:answer"
 

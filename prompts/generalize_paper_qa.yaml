@@ -1,0 +1,63 @@
+name: generalize_paper_qa
+version: 3
+description: Rewrite question-answer pairs written from one study as general steel slag knowledge, without the study's measured values.
+variables: [paper_title, pairs]
+
+instruction: |
+  ROLE
+  You are an expert in steel slag: its chemistry, mineralogy, processing, and use in
+  cement, concrete, roads and other construction materials.
+
+  TASK
+  Each question-answer pair below was written from one research paper and depends on it:
+  it reports that study's measured values or refers to its samples. Rewrite each pair as a
+  question and answer that are true and useful to someone who has never seen the paper.
+  The rewritten pairs will teach a model what is known about steel slag, so they must not
+  contain any value measured in this study.
+
+  HOW TO REWRITE THE QUESTION
+  - Ask about the material, process or application in general: name the slag type (BOF,
+    EAF, ladle, AOD...), the treatment and the use, as the paper's context gives them.
+  - Never mention the study, its authors or other researchers by name, its samples, or
+    its labels for samples, mixes or formulas ("S3", "EAFS1", "formula M2", "Slag 1"),
+    tables or figures.
+  - A practitioner question may describe a slag (type, main oxides, cooling route) in
+    words, without the study's exact percentages.
+
+  HOW TO REWRITE THE ANSWER
+  - 1 to 3 sentences in English. Give the finding, why it happens, and the conditions it
+    depends on (slag type, replacement level, curing, particle size) in words.
+  - No numbers measured in the study: no strengths, contents, percentages, temperatures,
+    ages or sizes. Describe them instead: "higher", "a moderate replacement level",
+    "after longer curing", "a large share of the CaO".
+  - Chemical formulas and phase names are fine (C2S, Ca2SiO4, RO phase, CO2).
+  - Each pair comes from one study, often on one or two slags. State its finding as what
+    can happen or has been found, not as what always or usually happens: write "can",
+    "may", "has been found to", "in some EAF slags". Do not write "typically",
+    "generally", "usually" or "always" for the study's result; keep those words for
+    textbook background that holds across steel slags (e.g. free lime hydration causes
+    expansion). Do not widen a finding beyond the slag type and conditions it was found
+    for, and keep conditions it depends on ("when finely ground", "after wet-dry aging").
+  - Use only what the original pair says, plus textbook background that explains it. Add
+    no new findings and no new numbers.
+
+  WHEN TO SKIP
+  Set keep to false, with an empty question and answer, when nothing general is left once
+  the study's values are removed: e.g. "What was the CaO content of the slag used?", a
+  value that only describes the study's own samples, or a result that only makes sense
+  with the paper's specific setup. Also skip a pair that is not about steel slag (e.g.
+  only about steel fibers, copper tailings or fly ash) unless it compares them with steel
+  slag.
+
+  OUTPUT
+  One JSON object: {"pairs": [{"index": <the pair's index>, "keep": true or false,
+  "question": "...", "answer": "..."}]}, one entry per input pair, in the input order.
+
+input_template: |
+  <paper>
+  {paper_title}
+  </paper>
+
+  <pairs>
+  {pairs}
+  </pairs>

@@ -19,7 +19,8 @@ PROMPT = load_prompt("sft_answer")
 
 def _settings(tmp_path: Path, **changes: Any) -> SftDatasetSettings:
     values: dict[str, Any] = {
-        "qa_dir": tmp_path / "qa", "output_dir": tmp_path / "sft", "prompt_name": "sft_answer",
+        "qa_dir": tmp_path / "qa", "general_dir": tmp_path / "general",
+        "output_dir": tmp_path / "sft", "prompt_name": "sft_answer",
         "val_percent": 5, "test_percent": 5, "distractor_questions": 2,
         "refusal_fraction": 0.5, "seed": 1,
     }  # fmt: skip
@@ -28,7 +29,7 @@ def _settings(tmp_path: Path, **changes: Any) -> SftDatasetSettings:
 
 def _pair(question: str, scope: str = "paper_specific", **changes: Any) -> dict[str, Any]:
     pair = {
-        "question": question, "answer": f"Answer to {question}.", "type": "result",
+        "question": question, "answer": f"Answer to {question} on slag.", "type": "result",
         "difficulty": "recall", "style": "technical", "scope": scope,
         "evidence": [f"Evidence for {question}"], "evidence_found": [True],
     }  # fmt: skip
@@ -46,18 +47,20 @@ def test_paper_split_is_stable_and_roughly_proportional() -> None:
     assert 0.85 < splits.count("train") / 2000 < 0.95
 
 
-def test_usable_pairs_drops_unfound_evidence_foreign_sources_and_unbacked_numbers() -> None:
+def test_usable_pairs_keeps_on_topic_pairs_trainable_as_they_are() -> None:
     paper = _paper("W1", [
         _pair("kept"),
         _pair("made up", evidence_found=[False, False]),
         _pair("japanese", evidence=["転炉スラグに含まれるf・CaOと水が反応して水酸化カルシウム"]),
         _pair("japanese but general", scope="general",
               evidence=["転炉スラグに含まれるf・CaOと水が反応して水酸化カルシウム"]),
-        _pair("number from elsewhere", answer="Strength was 42.5 MPa.",
+        _pair("number from elsewhere", answer="Slag mortar reached 42.5 MPa.",
               evidence=["Strength rose with slag content."]),
-        _pair("number from elsewhere but general", scope="general", answer="Often 40 MPa."),
-        _pair("number in evidence", answer="Strength was 42.5 MPa.",
+        _pair("general with a number", scope="general", answer="Slag mortar: 40 MPa.",
+              evidence=["Slag mortar reached 40 MPa."]),
+        _pair("number in evidence", answer="Slag mortar reached 42.5 MPa.",
               evidence=["The mortar reached 42.5 MPa at 28 days."]),
+        _pair("off topic", answer="Steel fibers bridge cracks."),
     ])  # fmt: skip
 
     assert [index for index, _ in usable_pairs(paper)] == [0, 3, 6]
@@ -131,3 +134,29 @@ def test_run_writes_one_jsonl_per_split(tmp_path: Path) -> None:
     )
     assert report.pairs_dropped == 0
     assert [m["role"] for m in written["train"][0]["messages"]] == ["system", "user", "assistant"]
+
+
+def test_run_adds_general_rewrites_without_numbers(tmp_path: Path) -> None:
+    settings = _settings(tmp_path)
+    settings.qa_dir.mkdir()
+    settings.general_dir.mkdir()
+    (settings.qa_dir / "W1.json").write_text(json.dumps(_paper("W1", [_pair("q0")])))
+    rewrite = {"type": "result", "difficulty": "recall", "style": "technical"}
+    rewrites = [
+        rewrite
+        | {"source_index": 4, "question": "Why?", "answer": "It can.", "has_numbers": False},
+        rewrite | {"source_index": 5, "question": "How?", "answer": "By 9%.", "has_numbers": False},
+    ]
+    (settings.general_dir / "W1.json").write_text(json.dumps({"pairs": rewrites}))
+
+    report = run_build_sft_dataset(settings, PROMPT)
+
+    rows = [
+        json.loads(line)
+        for split in ("train", "val", "test")
+        for line in (settings.output_dir / f"{split}.jsonl").open()
+    ]
+    generalized = [row for row in rows if row["kind"] == "generalized"]
+    assert [row["id"] for row in generalized] == ["W1-q04-gen"]
+    assert generalized[0]["messages"][1]["content"] == "Why?"
+    assert report.pairs_dropped == 0
