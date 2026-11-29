@@ -289,9 +289,11 @@ On GitHub, the "Extract paper data" workflow takes a comma-separated list of pap
 - Each fact's page is found from its excerpt, and its confidence drops from High to Medium
   when the stored value isn't printed as such (a unit conversion, for example).
 - Every paper's token count and cost are logged (about $0.20 a paper with
-  `gemini-3.8-flash`). The prompt (`extract_data_v9`) also gets each figure's Gemini reading
+  `gemini-3.8-flash`). The prompt (`extract_data_v10`) also gets each figure's Gemini reading
   from `parsed.json` (plotted values as a table, XRD phases, process steps), so results shown
-  only in figures are extracted (confidence Low).
+  only in figures are extracted (confidence Low), and each table's description from
+  `describe-tables` (what its columns, symbols and sample codes mean). On the 50 benchmark
+  papers v10 scored the same as v9 (fill rate 0.685 vs 0.683, accuracy 0.885 vs 0.896).
 - Each distinct experimental condition (replacement level, curing or carbonation time,
   dosage...) is its own row; strengths at different ages stay in one row's age columns.
 - Gemini answers in rows (IDs, location and quote once per row, then its values), short

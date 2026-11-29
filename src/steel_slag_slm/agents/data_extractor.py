@@ -14,6 +14,7 @@ from steel_slag_slm.agents.runner import (
     run_structured_with_usage,
 )
 from steel_slag_slm.config import DataExtractionSettings
+from steel_slag_slm.data.table_text import description_lines, table_caption, table_label
 from steel_slag_slm.exceptions import AgentOutputError
 from steel_slag_slm.llm.prompts import PromptTemplate
 from steel_slag_slm.schemas import (
@@ -32,9 +33,12 @@ AGENT_NAME = "data_extractor"
 MISSING_FIELD = "(not available)"
 # Prompts from v9 declare this variable; older ones get the Markdown alone, as they were run
 FIGURES_VARIABLE = "figures"
+# Prompts from v10 declare this variable too; older ones never saw table descriptions
+TABLE_DESCRIPTIONS_VARIABLE = "table_descriptions"
 # Prompts with this output_format are answered in rows (RowExtraction), older ones in facts
 ROWS_FORMAT = "rows"
 NO_FIGURES = "(no figure readings for this paper)"
+NO_TABLE_DESCRIPTIONS = "(no table descriptions for this paper)"
 # A paper whose answer is cut off at the output limit is asked again in these parts, one
 # call each; the first part also names the paper's materials. The heaviest sheets
 # (concrete, durability, carbon uptake) are spread over both parts
@@ -141,6 +145,8 @@ async def extract_paper_data(
     }
     if FIGURES_VARIABLE in prompt.variables:
         values[FIGURES_VARIABLE] = format_figures(paper.figures)
+    if TABLE_DESCRIPTIONS_VARIABLE in prompt.variables:
+        values[TABLE_DESCRIPTIONS_VARIABLE] = format_table_descriptions(paper)
     paper_input = prompt.render_input(**values)
     try:
         return await _ask(runner, prompt, paper_input)
@@ -228,3 +234,17 @@ def format_figures(figures: Sequence[PaperFigure]) -> str:
         lines = [f"### Figure {number}{page}", f"Caption: {_cell(_caption(figure.caption))}"]
         sections.append("\n".join(lines + _reading_lines(figure.reading)))
     return "\n\n".join(sections) or NO_FIGURES
+
+
+def format_table_descriptions(paper: ParsedPaper) -> str:
+    """Render each described table's description as Markdown, one section per table in
+    paper order, headed by its label, page and caption so it can be matched to the table."""
+    sections = []
+    for index, description in sorted(paper.table_descriptions.items()):
+        block = paper.content_blocks[index]
+        label = table_label(block.text) or "Table (unnumbered)"
+        page = f", page {block.placements[0].page_number}" if block.placements else ""
+        caption = table_caption(block.text).splitlines()
+        heading = [f"### {label}{page}"] + ([f"Caption: {_cell(caption[0])}"] if caption else [])
+        sections.append("\n".join(heading + description_lines(description)))
+    return "\n\n".join(sections) or NO_TABLE_DESCRIPTIONS
