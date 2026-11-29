@@ -25,6 +25,6 @@ def test_needs_generalizing_only_real_pairs_its_evidence_cant_back() -> None:
 
 
 def test_standalone_numbers_ignore_formula_digits() -> None:
-    assert not has_standalone_numbers("C3S and Ca2SiO4 react with CO2.")
+    assert not has_standalone_numbers("C3S and Ca2SiO4 react with CO2; MgO turns into Mg(OH)2.")
     assert has_standalone_numbers("It reached 42.5 MPa.")
     assert has_standalone_numbers("about 20% replacement")

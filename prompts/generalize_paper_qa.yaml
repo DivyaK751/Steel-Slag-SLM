@@ -1,5 +1,5 @@
 name: generalize_paper_qa
-version: 1
+version: 2
 description: Rewrite question-answer pairs written from one study as general steel slag knowledge, without the study's measured values.
 variables: [paper_title, pairs]
 
@@ -29,8 +29,13 @@ instruction: |
     ages or sizes. Describe them instead: "higher", "a moderate replacement level",
     "after longer curing", "a large share of the CaO".
   - Chemical formulas and phase names are fine (C2S, Ca2SiO4, RO phase, CO2).
-  - A finding from one study is a tendency, not a law: write "can", "tends to", "has been
-    found to". Do not widen it beyond the slag and conditions it was found for.
+  - Each pair comes from one study, often on one or two slags. State its finding as what
+    can happen or has been found, not as what always or usually happens: write "can",
+    "may", "has been found to", "in some EAF slags". Do not write "typically",
+    "generally", "usually" or "always" for the study's result; keep those words for
+    textbook background that holds across steel slags (e.g. free lime hydration causes
+    expansion). Do not widen a finding beyond the slag type and conditions it was found
+    for, and keep conditions it depends on ("when finely ground", "after wet-dry aging").
   - Use only what the original pair says, plus textbook background that explains it. Add
     no new findings and no new numbers.
 

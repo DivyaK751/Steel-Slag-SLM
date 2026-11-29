@@ -143,7 +143,7 @@ def test_run_adds_general_rewrites_without_numbers(tmp_path: Path) -> None:
     rewrites = [
         rewrite
         | {"source_index": 4, "question": "Why?", "answer": "It can.", "has_numbers": False},
-        rewrite | {"source_index": 5, "question": "How?", "answer": "By 9%.", "has_numbers": True},
+        rewrite | {"source_index": 5, "question": "How?", "answer": "By 9%.", "has_numbers": False},
     ]
     (settings.general_dir / "W1.json").write_text(json.dumps({"pairs": rewrites}))
 

@@ -21,6 +21,7 @@ from steel_slag_slm.data.paper_qa_pairs import (
     NUMBER,
     evidence_is_foreign,
     evidence_was_found,
+    has_standalone_numbers,
     numbers_are_backed,
 )
 from steel_slag_slm.llm.prompts import PromptTemplate
@@ -259,7 +260,9 @@ def generalized_pairs(general_dir: Path, paper_id: str) -> list[dict[str, Any]]:
     path = general_dir / f"{paper_id}.json"
     if not path.exists():
         return []
-    return [pair for pair in json.loads(path.read_text())["pairs"] if not pair["has_numbers"]]
+    pairs = json.loads(path.read_text())["pairs"]
+    # Checked again here, not read from the file, so a fixed check applies to old files too
+    return [pair for pair in pairs if not has_standalone_numbers(pair["answer"])]
 
 
 def _write_jsonl(path: Path, examples: list[SftExample]) -> None:

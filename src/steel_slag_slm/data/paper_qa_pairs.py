@@ -6,8 +6,8 @@ from typing import Any
 from steel_slag_slm.data.language_filter import foreign_script
 
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
-# A number standing alone, not the digits of a formula like Ca2SiO4, C3S or CO2
-_STANDALONE_NUMBER = re.compile(r"(?<![A-Za-z\d])\d+(?:[.,]\d+)?")
+# A number standing alone, not the digits of a formula like Ca2SiO4, C3S, CO2 or Mg(OH)2
+_STANDALONE_NUMBER = re.compile(r"(?<![A-Za-z\d)\]])\d+(?:[.,]\d+)?")
 
 
 def evidence_was_found(pair: dict[str, Any]) -> bool:
