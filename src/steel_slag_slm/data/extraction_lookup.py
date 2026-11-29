@@ -1,4 +1,4 @@
-"""Fixed, parameterised reads of the extraction tables for a handful of papers."""
+"""Fixed, parameterised reads of the extraction tables, for a handful of papers or all."""
 
 from collections.abc import Sequence
 from typing import Any
@@ -12,9 +12,11 @@ _FOR_PAPERS = "WHERE source_id IN UNNEST(@source_ids)"
 
 
 def read_sheet_rows(
-    client: bigquery.Client, dataset_id: str, table: str, source_ids: Sequence[str]
+    client: bigquery.Client, dataset_id: str, table: str, source_ids: Sequence[str] | None
 ) -> list[dict[str, Any]]:
-    """Every row of one extraction table that belongs to these papers."""
+    """Every row of one extraction table that belongs to these papers; None reads them all."""
+    if source_ids is None:
+        return query_rows(client, f"SELECT * FROM `{dataset_id}.{table}`")
     sql = f"SELECT * FROM `{dataset_id}.{table}` {_FOR_PAPERS}"
     return query_rows(client, sql, {"source_ids": list(source_ids)})
 
