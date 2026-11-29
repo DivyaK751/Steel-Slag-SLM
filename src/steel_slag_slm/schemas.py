@@ -609,3 +609,24 @@ class PaperQuestionSet(BaseModel):
     """Every question-answer pair written from one paper."""
 
     questions: list[PaperQuestion] = Field(default_factory=list)
+
+
+class ChatMessage(BaseModel):
+    """One turn of a chat example."""
+
+    role: Literal["system", "user", "assistant"]
+    content: str
+
+
+class SftExample(BaseModel):
+    """One fine-tuning example: a chat plus where it came from, for slicing the scores."""
+
+    id: str  # <paper_id>-q<NN>, with "-refusal" for the refusal built from the same question
+    paper_id: str
+    # general: question only; grounded: question with sources that answer it;
+    # refusal: question with another paper's sources, answered by saying they don't cover it
+    kind: Literal["general", "grounded", "refusal"]
+    type: str
+    style: str
+    difficulty: str
+    messages: list[ChatMessage]

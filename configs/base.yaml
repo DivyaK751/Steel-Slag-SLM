@@ -479,6 +479,19 @@ paper_qa:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
 
+sft_dataset:
+  qa_dir: data/interim/paper_qa
+  output_dir: data/processed/sft
+  prompt_name: sft_answer
+  # Split by paper: about 48 papers each for val (loss curve) and test (final scores)
+  val_percent: 5
+  test_percent: 5
+  # Each grounded example also gets the evidence of 2 other questions from its paper
+  distractor_questions: 2
+  # One refusal per 10 grounded examples
+  refusal_fraction: 0.1
+  seed: 42
+
 table_description:
   prompt_name: describe_table
   model: null  # null = use llm.model

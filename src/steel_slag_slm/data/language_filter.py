@@ -23,7 +23,7 @@ MIN_LANGUAGE_PROBABILITY = 0.9
 _ALLOWED_SCRIPTS = ("LATIN", "GREEK")  # Greek letters are symbols in English papers
 
 
-def _foreign_script(text: str) -> str | None:
+def foreign_script(text: str) -> str | None:
     """The most common non-Latin script in text (e.g. "HANGUL"), if there is enough of it."""
     scripts = Counter(
         unicodedata.name(char, "UNKNOWN").split()[0]
@@ -51,7 +51,7 @@ def _abstract_language(abstract: str) -> str | None:
 def non_english_reason(paper: PaperForScreening) -> str | None:
     """Why the paper is clearly not (only) in English, or None if it may be English."""
     text = " ".join([paper.title, paper.abstract, *paper.keywords])
-    script = _foreign_script(text)
+    script = foreign_script(text)
     if script:
         return f"title, abstract or keywords contain {script.title()} script"
     language = _abstract_language(paper.abstract)

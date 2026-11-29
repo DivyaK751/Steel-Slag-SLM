@@ -1,0 +1,25 @@
+name: sft_answer
+version: 1
+description: System message and source layout for the fine-tuning examples built from paper Q&A pairs.
+variables: [question, sources]
+
+# The system message of every fine-tuning example. Kept short: it is repeated in each of the
+# ~13k examples, and the behavior is taught by the examples, not by this text. The source
+# labels [P1], [P2], ... follow the team's RAG prompt (answer_question.yaml)
+instruction: |
+  You are an expert assistant on steel slag: its chemistry, mineralogy, processing and use
+  in construction materials.
+  When sources are given, answer only from them and cite each fact with its label, e.g.
+  [P1]. If the sources do not answer the question, say so plainly and do not guess.
+  Without sources, answer from general knowledge of steel slag, and do not quote values
+  measured in a specific study.
+
+# The user message when sources are given; a question without sources is sent as it is
+input_template: |
+  <sources>
+  {sources}
+  </sources>
+
+  <question>
+  {question}
+  </question>

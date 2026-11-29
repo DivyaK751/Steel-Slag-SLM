@@ -242,6 +242,23 @@ class PaperQaSettings(AgentSettings):
     max_run_usd: float | None = None
 
 
+class SftDatasetSettings(BaseModel):
+    """How the Q&A pairs written from papers become chat examples for fine-tuning."""
+
+    qa_dir: Path  # paper_qa.output_dir: one JSON file of pairs per paper
+    output_dir: Path  # train.jsonl, val.jsonl and test.jsonl go here
+    prompt_name: str  # system message and the layout of the sources in the user message
+    # Papers (not pairs) held out, so val and test questions come from unseen papers
+    val_percent: int = Field(ge=0, le=50)
+    test_percent: int = Field(ge=0, le=50)
+    # Other questions of the same paper whose evidence is mixed into a grounded example's
+    # sources, so the model must pick the passages that answer the question
+    distractor_questions: int = Field(ge=0)
+    # Refusal examples added per grounded example: the question with another paper's passages
+    refusal_fraction: float = Field(ge=0, lt=1)
+    seed: int  # fixes which distractors and refusals are drawn, so a rebuild is identical
+
+
 class TokenPrices(BaseModel):
     """List prices of one Gemini model, in US$ per million tokens."""
 
@@ -657,6 +674,13 @@ def load_paper_qa_settings(config_path: Path = BASE_CONFIG_PATH) -> PaperQaSetti
     """Build the question-writing agent's settings; the output folder is under the project."""
     section = _agent_section(_read_base_config(config_path), "paper_qa")
     return PaperQaSettings(**{**section, "output_dir": PROJECT_ROOT / section["output_dir"]})
+
+
+def load_sft_dataset_settings(config_path: Path = BASE_CONFIG_PATH) -> SftDatasetSettings:
+    """Build the fine-tuning dataset settings; both folders are under the project."""
+    section = _read_base_config(config_path)["sft_dataset"]
+    folders = {key: PROJECT_ROOT / section[key] for key in ("qa_dir", "output_dir")}
+    return SftDatasetSettings(**{**section, **folders})
 
 
 def load_table_description_settings(
