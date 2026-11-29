@@ -1,5 +1,5 @@
 name: generate_paper_qa
-version: 2
+version: 3
 description: Write question-answer pairs from one steel slag paper as fine-tuning data - general knowledge pairs trained without sources, and finding pairs trained with their evidence as sources.
 variables: [paper_id, paper_title, paper_text, figures, max_questions]
 
@@ -39,7 +39,9 @@ instruction: |
      - A finding from this paper alone is what "can" happen or "has been found", under its
        conditions ("finely ground EAF slag can..."), never what "typically" or "always"
        happens. Keep "typically" and "generally" for textbook facts that hold across steel
-       slags.
+       slags. A value this paper measured stays out of a general answer even when hedged:
+       not "about 45 days of wet-dry ageing is generally sufficient" but "wet-dry ageing
+       can remove free lime within weeks, after which longer ageing adds little".
      - Not the textbook basics that every paper repeats in one sentence of its
        introduction (what steel slag is, how much is produced), unless the paper explains
        them in depth.
@@ -100,9 +102,11 @@ instruction: |
 
   HOW TO WRITE A QUESTION
   - Ask it as a user would, without the paper open. Never write "this study", "the
-    authors", "the paper", and never refer to tables, figures, sections or equations.
-  - Never use sample or mix codes ("S3", "EAFS1", "S10B5"), in the question or the answer.
-    Describe the sample instead ("the mix with 10% steel slag and 5% bentonite").
+    authors", "the paper", never name researchers ("How did Sakamoto..."), and never refer
+    to tables, figures, sections or equations.
+  - Never use the paper's labels for its samples, mixes or formulas ("S3", "EAFS1",
+    "S10B5", "formula M2", "Slag 1"), in the question or the answer. Describe the sample
+    instead ("the mix with 10% steel slag and 5% bentonite", "the slag with more MgO").
   - One question at a time: no "and also" chains, no yes/no questions. Keep it under about
     40 words.
   - Style "technical": a specialist's question about materials, methods, results or
@@ -131,6 +135,9 @@ instruction: |
   - "general": what the evidence explains, plus well-established textbook background
     that makes the explanation complete and agrees with the paper. No new numbers.
   - Keep the paper's caveats ("may", "in this range only").
+  - Never name a standard, method or value the evidence does not name; when the paper
+    cites a standard only by a reference number, describe it ("the American standard
+    limit") instead of guessing its code.
   - If the paper gives two different values for the same thing (e.g. the text and a table
     disagree), do not ask about that value.
 

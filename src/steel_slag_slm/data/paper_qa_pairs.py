@@ -21,8 +21,15 @@ def evidence_is_foreign(pair: dict[str, Any]) -> bool:
 
 
 def numbers_are_backed(pair: dict[str, Any]) -> bool:
-    """Return True if every number in the answer also appears in the evidence."""
-    return set(NUMBER.findall(pair["answer"])) <= set(NUMBER.findall(" ".join(pair["evidence"])))
+    """Return True if every number in the answer also appears in the evidence.
+
+    Formula digits (the 3 of SO3) are not numbers, and "0,6" matches "0.6".
+    """
+    return _numbers(pair["answer"]) <= _numbers(" ".join(pair["evidence"]))
+
+
+def _numbers(text: str) -> set[str]:
+    return {number.replace(",", ".") for number in _STANDALONE_NUMBER.findall(text)}
 
 
 def needs_generalizing(pair: dict[str, Any]) -> bool:
