@@ -18,7 +18,12 @@ from steel_slag_slm.data.section_headings import (
     STANDARD_HEADINGS,
     is_section_heading,
 )
-from steel_slag_slm.data.table_text import compact_markdown_table, is_contents_list, is_table_row
+from steel_slag_slm.data.table_text import (
+    compact_markdown_table,
+    description_lines,
+    is_contents_list,
+    is_table_row,
+)
 from steel_slag_slm.rag.token_budget import TokenBudget
 from steel_slag_slm.schemas import (
     Chunk,
@@ -201,7 +206,7 @@ def table_texts(
     first_row = next((i for i, line in enumerate(lines) if is_table_row(line)), len(lines))
     caption = [line for line in lines[:first_row] if line.strip()]
     rows = [line for line in lines[first_row:] if line.strip()]
-    described = _description_lines(
+    described = description_lines(
         description, _table_fits(max_chars, tokens, MAX_DESCRIPTION_SHARE)
     )
     fits = _table_fits(max_chars, tokens)
@@ -233,38 +238,6 @@ def _table_fits(
     return lambda text: (
         len(text) <= max_chars * share and (tokens is None or tokens.fits(text, share))
     )
-
-
-def _description_lines(
-    description: TableDescription | None, fits: Callable[[str], bool]
-) -> list[str]:
-    """Return a table description as lines, most useful first, that fit together.
-
-    The summary is always kept; a later line that would no longer fit is left out.
-    """
-    if description is None:
-        return []
-    columns = [
-        f"{column.label}: {column.meaning}" + (f" [{column.unit}]" if column.unit else "")
-        for column in description.columns
-        if column.meaning  # a column's label and unit are already in the header row
-    ]
-    candidates = [
-        _labelled("Columns", columns, "; "),
-        _labelled("Terms", [f"{term.term}: {term.meaning}" for term in description.terms], "; "),
-        _labelled("Conditions", description.conditions, "; "),
-        _labelled("Samples", description.samples, ", "),
-        _labelled("Also called", description.synonyms, ", "),
-    ]
-    lines = [description.summary.strip()]
-    for line in filter(None, candidates):
-        if fits("\n".join([*lines, line])):
-            lines.append(line)
-    return [line for line in lines if line]
-
-
-def _labelled(label: str, items: list[str], separator: str) -> str:
-    return f"{label}: {separator.join(items)}" if items else ""
 
 
 # Values are read off the plot image, so the chunk says they are approximate
@@ -578,7 +551,7 @@ def build_chunks(
     else:
         pieces = _pieces_from_markdown(paper, max_chars, table_max_chars, table_tokens)
     pieces = _drop_repeated(_carry_unfinished_sentences(pieces))
-    described = _all_description_lines(paper)
+    described = _alldescription_lines(paper)
     chunks = [
         Chunk(
             paper_id=paper.openalex_id,
@@ -597,13 +570,13 @@ def build_chunks(
     return _link_figure_captions(chunks)
 
 
-def _all_description_lines(paper: ParsedPaper) -> set[str]:
+def _alldescription_lines(paper: ParsedPaper) -> set[str]:
     """Return every line the paper's table descriptions can put in a chunk (a table chunk
     keeps the first of its description's lines that fit)."""
     return {
         line
         for description in paper.table_descriptions.values()
-        for line in _description_lines(description, lambda _: True)
+        for line in description_lines(description, lambda _: True)
     }
 
 
