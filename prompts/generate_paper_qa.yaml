@@ -111,6 +111,8 @@ instruction: |
     Never round, convert or compute new numbers.
   - If the paper's answer is uncertain or limited ("may", "in this range only"), keep that
     caveat in the answer.
+  - If the paper gives two different values for the same thing (e.g. the text and a table
+    disagree), do not ask about that value.
   - Write in English, even when the paper is not.
 
   SCOPE OF EACH QUESTION
