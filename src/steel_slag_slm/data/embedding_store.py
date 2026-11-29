@@ -47,6 +47,19 @@ def load_store(service: Any, parsed_folder_id: str, model_name: str, dimension: 
     return VectorStore.from_index_bytes(index_bytes, record["chunks"])
 
 
+def load_chunks(service: Any, parsed_folder_id: str) -> list[Chunk]:
+    """Return the saved store's chunks without its vectors; none when nothing is indexed.
+
+    Raises:
+        ValueError: If the saved chunks file is inconsistent.
+    """
+    store_folder_id = drive_storage.find_subfolder_id(service, parsed_folder_id, STORE_FOLDER_NAME)
+    if store_folder_id is None:
+        return []
+    chunks_bytes = drive_storage.read_file_bytes(service, store_folder_id, CHUNKS_FILE_NAME)
+    return [] if chunks_bytes is None else _parse_chunks_file(chunks_bytes)["chunks"]
+
+
 def save_store(service: Any, parsed_folder_id: str, model_name: str, store: VectorStore) -> None:
     """Write the store to Drive and remove index files that are no longer referenced."""
     store_folder_id = drive_storage.ensure_subfolder(service, parsed_folder_id, STORE_FOLDER_NAME)

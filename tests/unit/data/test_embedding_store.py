@@ -35,6 +35,14 @@ def test_save_then_load_keeps_chunks_and_vectors(fake_drive, keyword_encoder):
     assert loaded.search(query, top_k=1)[0][1] == CHUNKS[0]
 
 
+def test_load_chunks_reads_the_chunks_without_vectors(fake_drive, keyword_encoder):
+    assert embedding_store.load_chunks(None, "parsed") == []
+
+    embedding_store.save_store(None, "parsed", "model-a", _filled_store(keyword_encoder))
+
+    assert embedding_store.load_chunks(None, "parsed") == CHUNKS
+
+
 def test_load_refuses_an_index_built_with_another_model(fake_drive, keyword_encoder):
     embedding_store.save_store(None, "parsed", "model-a", _filled_store(keyword_encoder))
 
