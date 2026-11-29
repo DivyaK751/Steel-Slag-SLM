@@ -16,7 +16,8 @@ _STANDARD_CODE = re.compile(
     r"\s?[A-Z]{0,2}\s?\d[\w./:-]*"
 )
 # A number standing alone, not the digits of a formula like Ca2SiO4, C3S, CO2 or Mg(OH)2
-_STANDALONE_NUMBER = re.compile(r"(?<![A-Za-z\d)\]])\d+(?:[.,]\d+)?")
+# nor a coefficient or isotope written before one (2CaO.SiO2, 25Mg)
+_STANDALONE_NUMBER = re.compile(r"(?<![A-Za-z\d)\]])\d+(?:[.,]\d+)?(?![\d.,]*[A-Z])")
 
 
 def evidence_was_found(pair: dict[str, Any]) -> bool:
@@ -67,17 +68,19 @@ def has_standalone_numbers(text: str) -> bool:
 
 # Slag types a rewrite may name only if its original does: (label, pattern)
 _SLAG_TYPES = (
-    ("BOF", re.compile(r"\bBOF\b|\bLD\b|basic oxygen|converter", re.IGNORECASE)),
-    ("EAF", re.compile(r"\bEAF\b|electric arc", re.IGNORECASE)),
-    ("ladle", re.compile(r"ladle|\bLF\b|\bLMF\b", re.IGNORECASE)),
-    ("AOD", re.compile(r"\bAOD\b|argon oxygen", re.IGNORECASE)),
-    ("blast furnace", re.compile(r"blast furnace|\bGGBS\b|\bGGBFS\b|\bBFS\b", re.IGNORECASE)),
+    ("BOF", re.compile(r"\b(?:BOFS?|BOS|LD|LDS)\b|basic oxygen|converter", re.IGNORECASE)),
+    ("EAF", re.compile(r"\bEAFS?\b|electric arc", re.IGNORECASE)),
+    ("ladle", re.compile(r"ladle|\b(?:LFS?|LMFS?)\b", re.IGNORECASE)),
+    ("AOD", re.compile(r"\bAODS?\b|argon oxygen", re.IGNORECASE)),
+    ("blast furnace", re.compile(r"blast furnace|\b(?:GG?BFS|GGBS|GBF|BFS)\b", re.IGNORECASE)),
+    ("induction", re.compile(r"induction furnace|\bIFS\b", re.IGNORECASE)),
 )
 # Words that state a one-study finding as a rule, unless the original already used them
 _RULE_WORDS = re.compile(r"\b(typically|generally|usually|always|invariably)\b", re.IGNORECASE)
 _ELEMENTS = set(
     "H He Li Be B C N O F Ne Na Mg Al Si P S Cl Ar K Ca Ti V Cr Mn Fe Co Ni Cu Zn As Se Br "
-    "Sr Zr Mo Ag Cd Sn Sb Ba La Ce W Pt Au Hg Pb Bi".split()
+    "Sr Zr Mo Ag Cd Sn Sb Ba La Ce Nd Sm Eu Gd Dy Y Nb Ga Ge In Rb Cs Li W Pt Au Hg Pb Bi"
+    " U Th".split()
 )
 _CODE_LIKE = re.compile(r"\b[A-Z][A-Za-z]*\d+[A-Za-z\d]*\b")
 _ELEMENT_TOKENS = re.compile(r"[A-Z][a-z]?|\d+")
