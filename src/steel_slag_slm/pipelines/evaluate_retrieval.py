@@ -1,5 +1,6 @@
 """Score retrieval against a fixed test set, over the saved index or a test set's own papers."""
 
+import logging
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +27,8 @@ from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.token_budget import TokenBudget
 from steel_slag_slm.rag.vector_store import VectorStore
 from steel_slag_slm.schemas import Chunk
+
+logger = logging.getLogger(__name__)
 
 
 class Retriever(Protocol):
@@ -112,6 +115,55 @@ def run_corpus_eval(
         settings.candidates,
     )
     return eval_set, run_retrieval_eval(eval_set, retriever, store)
+
+
+def run_index_corpus_eval(
+    eval_path: Path,
+    store: VectorStore,
+    encoder: TextEncoder,
+    scorer: PassageScorer,
+    settings: EmbeddingSettings,
+) -> tuple[RetrievalEvalSet, RetrievalEvalReport]:
+    """Score the two-stage retriever on a test set over the saved index's copy of the papers
+    its corpus file lists, so no paper files are needed; the store itself is left whole.
+
+    Raises:
+        ValueError: If the test set names no corpus file.
+    """
+    eval_set = load_retrieval_eval_set(eval_path)
+    if eval_set.corpus is None:
+        raise ValueError(f"{eval_path.name} names no corpus file to search")
+    paper_ids = set((eval_path.parent / eval_set.corpus).read_text(encoding="utf-8").split())
+    missing = paper_ids - store.paper_ids
+    if missing:
+        logger.warning("%d corpus papers are not in the index: %s", len(missing), sorted(missing))
+    corpus_store = store.copy()
+    corpus_store.remove_papers(corpus_store.paper_ids - paper_ids)
+    retriever = TwoStageRetriever(
+        corpus_store,
+        encoder,
+        scorer,
+        settings.query_prefix,
+        settings.top_papers,
+        settings.candidates,
+    )
+    return eval_set, run_retrieval_eval(eval_set, retriever, corpus_store)
+
+
+def retrieval_summary(eval_set: RetrievalEvalSet, report: RetrievalEvalReport) -> dict[str, float]:
+    """answer@5, @10 and @20 overall and by where answers live, plus question counts."""
+    summary: dict[str, float] = {"questions": len(report.scores)}
+    groups: dict[str, list[QuestionScores]] = {"all": list(report.scores)}
+    for question, score in zip(eval_set.questions, report.scores, strict=True):
+        groups.setdefault(question.evidence[0].kind, []).append(score)
+    for group, scores in groups.items():
+        means = mean_scores(scores)
+        prefix = "" if group == "all" else f"{group}_"
+        for k in (5, 10, 20):
+            summary[f"{prefix}answer@{k}"] = means[f"answer_hit_at_{k}"]
+        if group != "all":
+            summary[f"{group}_questions"] = len(scores)
+    return summary
 
 
 def format_retrieval_report(eval_set: RetrievalEvalSet, report: RetrievalEvalReport) -> str:

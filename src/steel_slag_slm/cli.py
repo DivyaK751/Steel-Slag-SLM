@@ -103,6 +103,7 @@ from steel_slag_slm.pipelines.drive_folders import connect_to_parsed_folder, ind
 from steel_slag_slm.pipelines.evaluate_retrieval import (
     format_retrieval_report,
     run_corpus_eval,
+    run_index_corpus_eval,
     run_retrieval_eval,
 )
 from steel_slag_slm.pipelines.evaluate_screening import run_evaluation
@@ -1099,13 +1100,30 @@ def evaluate_retrieval() -> None:
         default=None,
         help="JSON file mapping paper IDs to titles, used with --papers-dir",
     )
+    parser.add_argument(
+        "--index-corpus",
+        action="store_true",
+        help="search the saved index, but only the papers the test set's corpus file lists",
+    )
+    parser.add_argument(
+        "--reranker",
+        default=None,
+        help="cross-encoder name or local folder, e.g. a fine-tuned one (default: config)",
+    )
     _add_parsed_folder_argument(parser)
     args = parser.parse_args()
+    if args.index_corpus and args.papers_dir is not None:
+        parser.error("--index-corpus and --papers-dir choose different papers; give one")
     _setup_logging()
     settings = load_embedding_settings()
     encoder = Embedder(settings.model)
-    scorer = CrossEncoderScorer(settings.reranker)
-    if args.papers_dir is not None:
+    scorer = CrossEncoderScorer(args.reranker or settings.reranker)
+    if args.index_corpus:
+        drive_service, _ = connect_to_parsed_folder(args.parsed_folder)
+        index_id = index_folder_id(drive_service, args.parsed_folder)
+        store = load_store(drive_service, index_id, settings.model, encoder.dimension)
+        eval_set, report = run_index_corpus_eval(args.eval_set, store, encoder, scorer, settings)
+    elif args.papers_dir is not None:
         titles = json.loads(args.titles.read_text(encoding="utf-8")) if args.titles else {}
         eval_set, report = run_corpus_eval(
             args.eval_set,

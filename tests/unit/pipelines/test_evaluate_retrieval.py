@@ -7,7 +7,9 @@ import pytest
 from steel_slag_slm.config import EmbeddingSettings, EvalQuestion, EvidenceSpan, RetrievalEvalSet
 from steel_slag_slm.pipelines.evaluate_retrieval import (
     format_retrieval_report,
+    retrieval_summary,
     run_corpus_eval,
+    run_index_corpus_eval,
     run_retrieval_eval,
 )
 from steel_slag_slm.rag.retrieval import TwoStageRetriever, keyword_tokens
@@ -116,3 +118,29 @@ def test_run_corpus_eval_needs_a_corpus_file(tmp_path, keyword_encoder):
         run_corpus_eval(
             tmp_path / "set.yaml", tmp_path, {}, SETTINGS, keyword_encoder, WordScorer()
         )
+
+
+def test_index_corpus_eval_searches_the_listed_papers_and_leaves_the_store_whole(
+    tmp_path, keyword_encoder
+):
+    store = _store(keyword_encoder)
+    (tmp_path / "corpus.txt").write_text("W1\nW404\n", encoding="utf-8")
+    (tmp_path / "set.yaml").write_text(
+        "depth: 20\ncorpus: corpus.txt\nquestions:\n"
+        "  - {id: q1, query: free lime, answer: ['volume expansion'],\n"
+        "     evidence: [{paper_id: W1, kind: text, text: volume expansion}]}\n"
+        "  - {id: q2, query: blended cement, answer: ['blended'],\n"
+        "     evidence: [{paper_id: W2, kind: table, text: blended}]}\n",
+        encoding="utf-8",
+    )
+
+    eval_set, report = run_index_corpus_eval(
+        tmp_path / "set.yaml", store, keyword_encoder, WordScorer(), SETTINGS
+    )
+    summary = retrieval_summary(eval_set, report)
+
+    assert {chunk.paper_id for hits in report.rankings.values() for chunk in hits} == {"W1"}
+    assert store.paper_ids == {"W1", "W2"}
+    assert summary["answer@5"] == 0.5  # q2's paper is not in the corpus
+    assert summary["text_answer@5"] == 1.0 and summary["table_answer@5"] == 0.0
+    assert summary["questions"] == 2 and summary["table_questions"] == 1
