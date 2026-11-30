@@ -6,6 +6,11 @@ import pytest
 from steel_slag_slm.agents.question_writer import PassageToAsk, WrittenQuestion
 from steel_slag_slm.config import ModelPrices, RerankerTrainingSettings
 from steel_slag_slm.data import drive_storage
+from steel_slag_slm.data.reranker_examples import (
+    TrainingQuestion,
+    questions_from_jsonl,
+    records_to_jsonl,
+)
 from steel_slag_slm.llm.prompts import PromptTemplate
 from steel_slag_slm.pipelines import write_reranker_questions as pipeline
 from steel_slag_slm.schemas import Chunk, SearchQuestion, TokenUsage
@@ -112,10 +117,8 @@ def test_check_question_keeps_only_answers_printed_in_the_passage(
 def test_run_asks_new_papers_only_and_saves_checked_questions(
     tmp_path: Path, fake_drive: Any, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    done = pipeline.TrainingQuestion("W2", 1, "table", "train", "q", "45.2", "p", 3)
-    drive_storage.write_text_file(
-        None, "folder", "questions.jsonl", pipeline.questions_to_jsonl([done])
-    )
+    done = TrainingQuestion("W2", 1, "table", "train", "q", "45.2", "p", 3)
+    drive_storage.write_text_file(None, "folder", "questions.jsonl", records_to_jsonl([done]))
     asked = _answer_with(monkeypatch, {
         "table": SearchQuestion(question="What CaO content did BOF slag have?", answer="45.2"),
         "text": SearchQuestion(question="", answer=""),
@@ -128,9 +131,7 @@ def test_run_asks_new_papers_only_and_saves_checked_questions(
     assert len(asked) == 2  # W1's table and its one long text chunk
     table_asked = next(passage for passage in asked if passage.kind == "table")
     assert table_asked.passage == TABLE  # Gemini reads the paper's words, not the description
-    saved = pipeline.questions_from_jsonl(
-        drive_storage.read_text_file(None, "folder", "questions.jsonl")
-    )
+    saved = questions_from_jsonl(drive_storage.read_text_file(None, "folder", "questions.jsonl"))
     assert saved == report.questions
     assert saved[0] == done
     new = saved[1]
@@ -179,7 +180,7 @@ def test_run_rejects_a_max_papers_below_one(tmp_path: Path, fake_drive: Any) -> 
 
 
 def test_summary_counts_splits_and_warns_when_the_index_has_no_descriptions() -> None:
-    question = pipeline.TrainingQuestion("W1", 1, "table", "dev", "q", "45.2", "p", 3)
+    question = TrainingQuestion("W1", 1, "table", "dev", "q", "45.2", "p", 3)
     report = pipeline.QuestionWritingReport([question], spent_usd=0.5, stop_reason="budget")
     report.outcomes.update({"papers_asked": 1, "written": 1})
     undescribed = [Chunk("W1", "table", "", TABLE, 1)]

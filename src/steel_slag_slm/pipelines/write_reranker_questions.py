@@ -9,15 +9,14 @@ after every batch of papers, and a rerun skips the papers already in the file.
 
 import asyncio
 import hashlib
-import json
 import logging
 import random
 import time
 from collections import Counter, defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any
 
 from google.adk.runners import Runner
 
@@ -25,6 +24,12 @@ from steel_slag_slm.agents.question_writer import PassageToAsk, WrittenQuestion,
 from steel_slag_slm.agents.runner import gather_bounded
 from steel_slag_slm.config import RerankerTrainingSettings
 from steel_slag_slm.data import drive_storage
+from steel_slag_slm.data.reranker_examples import (
+    Split,
+    TrainingQuestion,
+    questions_from_jsonl,
+    records_to_jsonl,
+)
 from steel_slag_slm.evaluation.retrieval_metrics import contains_value
 from steel_slag_slm.llm.costs import estimate_cost_usd
 from steel_slag_slm.llm.prompts import PromptTemplate
@@ -35,21 +40,6 @@ from steel_slag_slm.schemas import Chunk, ChunkKind, SearchQuestion
 logger = logging.getLogger(__name__)
 # Questions are saved to Drive after each batch, so a stopped run loses little work
 PAPERS_PER_BATCH = 8
-Split = Literal["train", "dev"]
-
-
-@dataclass(frozen=True, slots=True)
-class TrainingQuestion:
-    """A checked question, the chunk that answers it, and the split of its paper."""
-
-    paper_id: str
-    position: int  # the chunk's position in its paper, in the index it was drawn from
-    kind: ChunkKind
-    split: Split
-    query: str
-    answer: str
-    passage: str  # what the reranker reads for the chunk: title, section, text
-    prompt_version: int
 
 
 @dataclass
@@ -108,18 +98,6 @@ def check_question(written: WrittenQuestion, passage: str) -> str:
     return "written"
 
 
-def questions_to_jsonl(questions: Sequence[TrainingQuestion]) -> str:
-    """One JSON object per line, in the order given."""
-    return "".join(
-        json.dumps(asdict(question), ensure_ascii=False) + "\n" for question in questions
-    )
-
-
-def questions_from_jsonl(text: str) -> list[TrainingQuestion]:
-    """Read questions written by questions_to_jsonl; blank text gives none."""
-    return [TrainingQuestion(**json.loads(line)) for line in text.splitlines() if line.strip()]
-
-
 def run_question_writing(
     service: Any,
     folder_id: str,
@@ -155,7 +133,7 @@ def run_question_writing(
         batch = papers[start : start + PAPERS_PER_BATCH]
         asyncio.run(_ask_batch(batch, runner, prompt, settings, report))
         drive_storage.write_text_file(
-            service, folder_id, settings.questions_file_name, questions_to_jsonl(report.questions)
+            service, folder_id, settings.questions_file_name, records_to_jsonl(report.questions)
         )
         logger.info(
             "%d papers asked, %d questions saved, $%.2f spent",
