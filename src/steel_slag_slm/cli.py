@@ -771,6 +771,28 @@ def compare_sft() -> None:
     print(format_compare_summary(report, out_dir))
 
 
+def chat_sft() -> None:
+    """Ask the fine-tuned model questions in the terminal (needs a GPU)."""
+    # Imported here: the training libraries are only installed with `uv sync --group train`
+    from steel_slag_slm.pipelines.chat_sft import read_passages, run_chat
+
+    parser = argparse.ArgumentParser(description=chat_sft.__doc__)
+    parser.add_argument("question", nargs="?", help="answer this one question and exit")
+    which = parser.add_mutually_exclusive_group()
+    which.add_argument("--base", action="store_true", help="use the model before fine-tuning")
+    which.add_argument("--both", action="store_true", help="answer with both, one after the other")
+    parser.add_argument(
+        "--sources",
+        type=Path,
+        default=None,
+        help="text file of source passages, separated by blank lines; labeled [P1], [P2], ...",
+    )
+    args = parser.parse_args()
+    models = ["finetuned", "base"] if args.both else ["base"] if args.base else ["finetuned"]
+    passages = read_passages(args.sources) if args.sources else None
+    run_chat(load_sft_comparison_settings(), models, passages, args.question)
+
+
 def _parse_shard(parser: argparse.ArgumentParser, text: str) -> tuple[int, int]:
     """Read "K/N" (1 <= K <= N), or stop with a usage error."""
     match = re.fullmatch(r"(\d+)/(\d+)", text.strip())

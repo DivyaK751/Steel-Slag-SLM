@@ -53,6 +53,7 @@ generalize-paper-qa = "steel_slag_slm.cli:generalize_paper_qa"
 build-sft-dataset = "steel_slag_slm.cli:build_sft_dataset"
 train-sft = "steel_slag_slm.cli:train_sft"
 compare-sft = "steel_slag_slm.cli:compare_sft"
+chat-sft = "steel_slag_slm.cli:chat_sft"
 answer = "steel_slag_slm.cli:answer"
 
 [dependency-groups]
