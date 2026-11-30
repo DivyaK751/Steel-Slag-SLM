@@ -14,3 +14,12 @@ def test_questions_and_examples_survive_a_round_trip():
     assert questions_from_jsonl(records_to_jsonl([question])) == [question]
     assert examples_from_jsonl(records_to_jsonl([example])) == [example]
     assert questions_from_jsonl("\n") == []
+
+
+def test_text_with_unicode_line_separators_stays_one_record():
+    # PDFs carry U+2028 and U+0085; JSON keeps them raw, and str.splitlines splits at them
+    question = TrainingQuestion("W1", 0, "text", "train", "Fe\u2028O?", "1", "a\x85b\u2029c", 1)
+    example = TrainingExample("Fe\u2028O?", "a\x85b", ("c\u2029d",), "dev", "W1", "text", 1)
+
+    assert questions_from_jsonl(records_to_jsonl([question, question])) == [question, question]
+    assert examples_from_jsonl(records_to_jsonl([example])) == [example]

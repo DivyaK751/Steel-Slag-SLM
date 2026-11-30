@@ -45,14 +45,22 @@ def records_to_jsonl(records: Sequence[TrainingQuestion] | Sequence[TrainingExam
 
 def questions_from_jsonl(text: str) -> list[TrainingQuestion]:
     """Read questions written by records_to_jsonl; blank text gives none."""
-    return [TrainingQuestion(**json.loads(line)) for line in text.splitlines() if line.strip()]
+    return [TrainingQuestion(**json.loads(line)) for line in _lines(text)]
 
 
 def examples_from_jsonl(text: str) -> list[TrainingExample]:
     """Read examples written by records_to_jsonl; blank text gives none."""
     examples = []
-    for line in text.splitlines():
-        if line.strip():
-            record = json.loads(line)
-            examples.append(TrainingExample(**{**record, "negatives": tuple(record["negatives"])}))
+    for line in _lines(text):
+        record = json.loads(line)
+        examples.append(TrainingExample(**{**record, "negatives": tuple(record["negatives"])}))
     return examples
+
+
+def _lines(text: str) -> list[str]:
+    """The non-blank lines of JSON lines text.
+
+    Split on "\n" only: str.splitlines also breaks at characters such as U+2028 and U+0085,
+    which JSON leaves unescaped inside strings copied from PDFs.
+    """
+    return [line for line in text.split("\n") if line.strip()]
