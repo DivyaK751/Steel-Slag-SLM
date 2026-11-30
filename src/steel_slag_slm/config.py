@@ -246,6 +246,17 @@ class RerankerTrainingSettings(AgentSettings):
     questions_file_name: str
 
 
+class RerankerLoraSettings(BaseModel):
+    """LoRA training of the reranker: small low-rank updates instead of every weight."""
+
+    rank: int = Field(gt=0)
+    alpha: int = Field(gt=0)  # updates are scaled by alpha / rank
+    dropout: float = Field(ge=0, lt=1)
+    learning_rate: float = Field(gt=0)
+    # Layers that get updates, matched by name suffix; the scoring head is trained in full
+    target_modules: list[str] = Field(min_length=1)
+
+
 class RerankerFinetuneSettings(BaseModel):
     """How hard negatives are mined for the training questions and the reranker is trained."""
 
@@ -264,6 +275,7 @@ class RerankerFinetuneSettings(BaseModel):
     eval_steps: int = Field(gt=0)
     seed: int
     examples_file_name: str  # saved beside the questions file
+    lora: RerankerLoraSettings
 
 
 class TokenPrices(BaseModel):

@@ -162,6 +162,8 @@ def test_reranker_finetune_settings_load() -> None:
     settings = config.load_reranker_finetune_settings()
     assert settings.negatives_per_question < settings.prefilter_chunks
     assert settings.examples_file_name.endswith(".jsonl")
+    assert settings.lora.learning_rate > settings.learning_rate
+    assert "query" in settings.lora.target_modules
 
 
 def test_evaluation_prices_skip_models_without_both_prices(tmp_path: Path) -> None:

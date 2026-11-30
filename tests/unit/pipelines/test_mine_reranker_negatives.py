@@ -2,7 +2,7 @@ from collections.abc import Sequence
 
 import numpy as np
 
-from steel_slag_slm.config import RerankerFinetuneSettings
+from steel_slag_slm.config import RerankerFinetuneSettings, RerankerLoraSettings
 from steel_slag_slm.data.reranker_examples import TrainingQuestion
 from steel_slag_slm.pipelines import mine_reranker_negatives as mining
 from steel_slag_slm.rag.chunking import passage_for_reranking
@@ -36,6 +36,8 @@ def _settings(**overrides: object) -> RerankerFinetuneSettings:
         "max_dev_questions": 10, "epochs": 1, "batch_size": 2, "mini_batch_size": 2,
         "in_batch_negatives": 1, "learning_rate": 1e-5, "warmup_ratio": 0.1, "eval_steps": 5,
         "seed": 1, "examples_file_name": "examples.jsonl",
+        "lora": RerankerLoraSettings(rank=4, alpha=8, dropout=0.1, learning_rate=1e-4,
+                                     target_modules=["query"]),
     }  # fmt: skip
     return RerankerFinetuneSettings(**{**values, **overrides})
 

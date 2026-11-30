@@ -532,6 +532,15 @@ reranker_finetune:
   eval_steps: 40
   seed: 13
   examples_file_name: examples.jsonl
+  # LoRA, the alternative to training every weight: low-rank updates to the attention and
+  # feed-forward layers (about 1% of the weights) plus the scoring head in full
+  lora:
+    rank: 16
+    alpha: 32
+    dropout: 0.1
+    # LoRA's few updates start at zero, so they take a larger step than full training
+    learning_rate: 2.0e-4
+    target_modules: [query, key, value, attention.output.dense, intermediate.dense, output.dense]
 
 # USD per 1 million tokens, standard on-demand text pricing, used only to estimate run costs.
 # Copy from https://cloud.google.com/vertex-ai/generative-ai/pricing (thinking tokens are billed
