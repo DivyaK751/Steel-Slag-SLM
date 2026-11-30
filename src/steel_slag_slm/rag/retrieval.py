@@ -110,8 +110,25 @@ class TwoStageRetriever:
 
     def find_papers(self, query: str) -> set[str]:
         """Return the papers of the best chunks in the fused embedding and keyword rankings."""
+        return self.papers_of(self.fused_scores(query))
+
+    def papers_of(self, fused: dict[int, float]) -> set[str]:
+        """Return the top papers of fused_scores' chunks, as find_papers does."""
+        papers: list[str] = []
+        for row in sorted(fused, key=fused.__getitem__, reverse=True):
+            if self._chunks[row].paper_id not in papers:
+                papers.append(self._chunks[row].paper_id)
+            if len(papers) == self._top_papers:
+                break
+        return set(papers)
+
+    def fused_scores(self, query: str) -> dict[int, float]:
+        """Score the chunks in either first-stage ranking by reciprocal rank fusion.
+
+        Keys are rows of the store's chunks; a chunk in neither top list has no score.
+        """
         if self._bm25 is None:
-            return set()
+            return {}
         vector = self._encoder.encode([f"{self._query_prefix}{query}"])[0]
         dense = [
             self._rows[(chunk.paper_id, chunk.position)]
@@ -122,10 +139,4 @@ class TwoStageRetriever:
         for ranking in (dense, keyword):
             for rank, row in enumerate(ranking):
                 fused[int(row)] = fused.get(int(row), 0.0) + 1 / (RRF_K + rank + 1)
-        papers: list[str] = []
-        for row in sorted(fused, key=fused.__getitem__, reverse=True):
-            if self._chunks[row].paper_id not in papers:
-                papers.append(self._chunks[row].paper_id)
-            if len(papers) == self._top_papers:
-                break
-        return set(papers)
+        return fused

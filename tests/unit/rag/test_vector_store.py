@@ -69,3 +69,16 @@ def test_paper_generations_maps_each_paper_to_its_parse() -> None:
 def test_search_rejects_a_non_positive_top_k() -> None:
     with pytest.raises(ValueError, match="top_k"):
         _store().search(np.array([1.0, 0.0]), top_k=0)
+
+
+def test_copy_is_independent_of_the_original(keyword_encoder):
+    chunks = [Chunk("W1", "text", "", "lime", 0), Chunk("W2", "text", "", "cement", 0)]
+    store = VectorStore.empty(keyword_encoder.dimension)
+    store.add(chunks, keyword_encoder.encode([c.text for c in chunks]))
+
+    copied = store.copy()
+    copied.remove_papers({"W1"})
+
+    assert store.paper_ids == {"W1", "W2"}
+    assert copied.paper_ids == {"W2"}
+    assert copied.search(keyword_encoder.encode(["cement"])[0], 1)[0][1] == chunks[1]

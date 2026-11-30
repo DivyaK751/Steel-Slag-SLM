@@ -48,6 +48,10 @@ class VectorStore:
         """Map each indexed paper to the parse generation its chunks came from."""
         return {chunk.paper_id: chunk.parse_generation for chunk in self._chunks}
 
+    def copy(self) -> "VectorStore":
+        """Return an independent store with the same chunks and vectors."""
+        return VectorStore.from_index_bytes(self.to_index_bytes(), self.chunks)
+
     def remove_papers(self, paper_ids: set[str]) -> None:
         """Drop every chunk, and its vector, that belongs to one of the given papers."""
         keep = [row for row, chunk in enumerate(self._chunks) if chunk.paper_id not in paper_ids]

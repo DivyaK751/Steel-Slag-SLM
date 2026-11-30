@@ -48,6 +48,13 @@ def test_the_reranker_reads_each_chunks_paper_title_first(keyword_encoder):
     assert scorer.read[0].startswith("BOF\n")
 
 
+def test_fused_scores_rank_rows_found_by_both_rankings_highest(keyword_encoder):
+    scores = _retriever(keyword_encoder, WordScorer(), top_papers=1).fused_scores("free lime bof")
+    # Row 0 matches "lime" in the embedding and "free lime bof" in BM25: first in both
+    assert max(scores, key=scores.__getitem__) == 0
+    assert set(scores) <= set(range(len(CHUNKS)))
+
+
 def test_search_can_be_limited_to_one_paper(keyword_encoder):
     hits = _retriever(keyword_encoder, WordScorer(), top_papers=3).search(
         "lime cement", top_k=5, paper_id="W3"
