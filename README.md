@@ -26,62 +26,23 @@ The chat logic itself lives in `src/steel_slag_slm/pipelines/answer_message.py`,
 tests and API share it. See [ADR 005](docs/adr/005-chat-interface.md) for the stack and the
 streamed event contract.
 
-## Chat models (LiteLLM)
+## Guides
 
-Every chat-time model (Gemini and Qwen) is called through the team's LiteLLM gateway, with
-`GatewayClient` in `src/steel_slag_slm/llm/gateway.py`.
+Each pipeline stage, in the order papers flow through them:
 
-```bash
-# in .env: LLM_GATEWAY_URL and LLM_GATEWAY_KEY (see .env.example)
-uv run pytest -m integration tests/integration/test_llm_gateway_live.py  # every model, live
-```
+| Stage | Guide | Main commands |
+|---|---|---|
+| Find papers | [docs/paper_fetcher_setup.md](docs/paper_fetcher_setup.md) | nightly GitHub Actions job |
+| Screen papers, fill abstracts | [docs/paper_screening.md](docs/paper_screening.md) | `screen-papers`, `fill-abstracts` |
+| Parse PDFs | [docs/pdf_parsing.md](docs/pdf_parsing.md) | `parse-pdfs`, `export-parsed` |
+| Extract and read figures | [docs/figures.md](docs/figures.md) | `extract-figures`, `read-figures` |
+| Extract data to BigQuery | [docs/data_extraction.md](docs/data_extraction.md) | `extract-data`, `judge-extraction` |
+| Search the papers | [docs/semantic_search.md](docs/semantic_search.md) | `build-index`, `describe-tables` |
+| Route questions | [docs/adr/004-question-routing.md](docs/adr/004-question-routing.md) | `ask` |
+| Chat (models, API, UI) | [docs/chat.md](docs/chat.md) | `answer`, `uvicorn backend.app:app` |
 
-- Models and which job uses which: the `llm_gateway:` section of `configs/base.yaml`. A model
-  the gateway adds is one more line under `models:`, with any extra request fields it needs.
-- Qwen3 is served by vLLM with `chat_template_kwargs: {enable_thinking: false}`, so it answers
-  without a `<think>` block.
-
-The answer model writes the chat answer from the evidence text that question routing prepares
-(prompt: `prompts/answer_question.yaml`, settings: `answer:` in `configs/base.yaml`). To compare
-models on the same evidence, save it to a file and run:
-
-```bash
-uv run answer "What strength does 20% BOF slag concrete reach?" --evidence evidence.txt --model qwen3-8b
-uv run pytest -m integration tests/integration/test_answer_writer_live.py  # every model, live
-```
-
-It streams the answer, then lists any `[S#]`/`[P#]` label it cites that the evidence lacks.
-
-## Chat API
-
-`backend/app.py` serves the chat over HTTP (endpoints and event contract:
-[ADR 005](docs/adr/005-chat-interface.md)). Each message is read, routed to the tools,
-answered from the evidence and streamed with its citations. Startup takes about a minute (it
-loads the search index and models); it needs the LiteLLM gateway, BigQuery and Drive, like
-`ask`.
-
-```bash
-uv run uvicorn backend.app:app --reload --port 8765
-curl -N -X POST localhost:8765/chat -H 'content-type: application/json' \
-  -d '{"session_id": "'"$(uuidgen)"'", "message": "What is steel slag used for?"}'
-```
-
-## Chat UI
-
-`frontend/` is the chat in the browser (React + Vite + TypeScript). It needs Node 20 or newer,
-and the chat API above running on port 8765; the Vite server forwards API calls to it.
-
-```bash
-cd frontend
-npm install
-npm run dev        # http://localhost:5173
-npm test           # unit tests (Vitest)
-npm run lint       # oxlint; `npm run build` also type-checks
-```
-
-"Add your slag" saves the user's slag profile (type, oxides, phases) in the browser and sends it to
-every new chat. Each `[S#]`/`[P#]` label in an answer shows its paper, authors, year, DOI and
-pages on hover; a label the evidence lacks is struck through.
+Experiments and their scores: [docs/retrieval_experiments.md](docs/retrieval_experiments.md).
+Design decisions: [docs/adr/](docs/adr/).
 
 ## Paper fetcher
 
@@ -98,57 +59,6 @@ key until each key's daily budget is used up, with no manual steps.
   `src/steel_slag_slm/pipelines/fetch_papers.py`
 - Schedule: `.github/workflows/fetch_papers.yml`
 
-## Relevance screening
-
-An ADK agent running Gemini on Vertex AI reads papers in the BigQuery `papers` table that have
-no decision yet (`relevant IS NULL`). It judges each one from its title, abstract and keywords
-using [prompts/screen_relevance.yaml](prompts/screen_relevance.yaml), then fills in `relevant`,
-`relevance_score`, `relevance_confidence`, `relevance_reason` and `supporting_excerpt`.
-
-```bash
-gcloud auth application-default login         # once; uses your own Google account
-# in .env: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, BIGQUERY_PAPERS_TABLE (see .env.example)
-uv run screen-papers --max-papers 5 --dry-run  # log decisions, write nothing
-uv run screen-papers                           # screen everything still unscreened
-uv run pytest -m integration                   # 3 obvious cases against real Gemini
-```
-
-- Model, batch size and concurrency: the `llm:` and `screening:` sections of `configs/base.yaml`
-- A paper whose screening fails stays unscreened and is retried on the next run.
-- `supporting_excerpt` is kept only if it really appears in the abstract (or the title).
-- Code: `src/steel_slag_slm/agents/` (shared ADK helpers plus the screener),
-  `data/bigquery_store.py` and `pipelines/screen_papers.py`. A new agent adds a prompt, an
-  output schema, a small agent module and a pipeline, and reuses the rest.
-
-## Missing abstracts
-
-Some papers have no abstract on OpenAlex. `fill-abstracts` downloads each one's PDF from Drive,
-sends its first 3 pages to Gemini with
-[prompts/extract_abstract.yaml](prompts/extract_abstract.yaml), and writes the abstract back to
-the `papers` table. It runs nightly after the fetch, and can be run by hand:
-
-```bash
-uv run fill-abstracts --max-papers 5 --dry-run  # log the abstracts, write nothing
-uv run fill-abstracts                           # every paper still missing an abstract
-```
-
-`abstract_source` records where each abstract came from:
-
-| Value | Meaning |
-|---|---|
-| `openalex` | From OpenAlex |
-| `pdf` | From the PDF, and found in the pages' text (margin line numbers ignored) |
-| `pdf_unverified` | From the PDF, but the pages are scanned or their text is garbled, so it couldn't be checked |
-| `pdf_mismatch` | Gemini's text wasn't on the pages; nothing stored |
-| `not_found` | No abstract in the first pages (e.g. retraction notes, editorials) |
-
-A paper whose PDF can't be read, or whose Gemini call fails or takes over 2 minutes, stays empty
-and is retried on the next run. Settings: the `abstract_extraction:` section of
-`configs/base.yaml`.
-
-<!-- moved: PDF parsing -> docs/pdf_parsing.md -->
-<!-- moved: Data extraction -> docs/data_extraction.md -->
-<!-- moved: Semantic search -> docs/semantic_search.md -->
 ## Asking a question
 
 A model behind the LiteLLM gateway (`llm_gateway.reader_model`) reads each message into a form
@@ -166,5 +76,3 @@ uv run ask "How reactive is my slag?" --profile my_slag.json
 The command prints the form, the tools it ran and the evidence. Settings are in the
 `question_routing:` section of `configs/base.yaml`; design notes are in
 [docs/adr/004-question-routing.md](docs/adr/004-question-routing.md).
-
-<!-- moved: Figures -> docs/figures.md -->
