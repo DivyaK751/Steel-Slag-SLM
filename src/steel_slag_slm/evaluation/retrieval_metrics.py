@@ -27,6 +27,7 @@ class QuestionScores:
     paper_hit_at_5: float = 0.0  # a top-5 chunk comes from an evidence paper
     answer_hit_at_5: float = 0.0  # a top-5 chunk from that paper contains the answer
     answer_hit_at_10: float = 0.0
+    answer_hit_at_15: float = 0.0  # the assistant's answer model reads the top 15
     answer_hit_at_20: float = 0.0
 
 
@@ -156,6 +157,7 @@ def score_question(ranked: Sequence[Chunk], question: EvalQuestion) -> QuestionS
         paper_hit_at_5=1.0 if any(chunk.paper_id in papers for chunk in ranked[:5]) else 0.0,
         answer_hit_at_5=1.0 if any(contains_answer(c, question) for c in ranked[:5]) else 0.0,
         answer_hit_at_10=1.0 if any(contains_answer(c, question) for c in ranked[:10]) else 0.0,
+        answer_hit_at_15=1.0 if any(contains_answer(c, question) for c in ranked[:15]) else 0.0,
         answer_hit_at_20=1.0 if any(contains_answer(c, question) for c in ranked[:20]) else 0.0,
     )
 
@@ -172,6 +174,7 @@ def mean_scores(scores: Sequence[QuestionScores]) -> dict[str, float]:
         "paper_hit_at_5",
         "answer_hit_at_5",
         "answer_hit_at_10",
+        "answer_hit_at_15",
         "answer_hit_at_20",
     ]
     if not scores:

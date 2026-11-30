@@ -143,4 +143,5 @@ def test_index_corpus_eval_searches_the_listed_papers_and_leaves_the_store_whole
     assert store.paper_ids == {"W1", "W2"}
     assert summary["answer@5"] == 0.5  # q2's paper is not in the corpus
     assert summary["text_answer@5"] == 1.0 and summary["table_answer@5"] == 0.0
+    assert summary["answer@15"] == 0.5 and summary["text_answer@15"] == 1.0
     assert summary["questions"] == 2 and summary["table_questions"] == 1

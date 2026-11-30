@@ -151,7 +151,7 @@ def run_index_corpus_eval(
 
 
 def retrieval_summary(eval_set: RetrievalEvalSet, report: RetrievalEvalReport) -> dict[str, float]:
-    """answer@5, @10 and @20 overall and by where answers live, plus question counts."""
+    """answer@5, @10, @15 and @20 overall and by where answers live, plus question counts."""
     summary: dict[str, float] = {"questions": len(report.scores)}
     groups: dict[str, list[QuestionScores]] = {"all": list(report.scores)}
     for question, score in zip(eval_set.questions, report.scores, strict=True):
@@ -159,7 +159,7 @@ def retrieval_summary(eval_set: RetrievalEvalSet, report: RetrievalEvalReport) -
     for group, scores in groups.items():
         means = mean_scores(scores)
         prefix = "" if group == "all" else f"{group}_"
-        for k in (5, 10, 20):
+        for k in (5, 10, 15, 20):
             summary[f"{prefix}answer@{k}"] = means[f"answer_hit_at_{k}"]
         if group != "all":
             summary[f"{group}_questions"] = len(scores)
@@ -172,7 +172,8 @@ def format_retrieval_report(eval_set: RetrievalEvalSet, report: RetrievalEvalRep
     means = mean_scores(report.scores)
     lines = [
         f"paper@5 {means['paper_hit_at_5']:.2f} | answer@5 {means['answer_hit_at_5']:.2f}  "
-        f"answer@10 {means['answer_hit_at_10']:.2f}  answer@20 {means['answer_hit_at_20']:.2f} "
+        f"answer@10 {means['answer_hit_at_10']:.2f}  answer@15 {means['answer_hit_at_15']:.2f}  "
+        f"answer@20 {means['answer_hit_at_20']:.2f} "
         f"| exact label@5 {means['hit_at_5']:.2f}"
     ]
     by_kind: dict[str, list[float]] = {}

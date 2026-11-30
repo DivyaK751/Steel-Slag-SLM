@@ -90,6 +90,18 @@ def test_scores_report_the_right_paper_and_the_answer_separately():
     assert (scores.paper_hit_at_5, scores.answer_hit_at_5, scores.hit_at_5) == (1.0, 1.0, 0.0)
 
 
+def test_an_answer_at_rank_12_counts_in_the_top_15_but_not_the_top_10():
+    question = EvalQuestion(
+        id="q1",
+        query="free lime",
+        answer=["10.6"],
+        evidence=[EvidenceSpan(paper_id="W1", kind="table", location="Table 4")],
+    )
+    ranked = [_chunk("Abstract on free lime.")] * 11 + [_chunk("Free lime was 10.6%.")]
+    scores = score_question(ranked, question)
+    assert (scores.answer_hit_at_10, scores.answer_hit_at_15, scores.answer_hit_at_20) == (0, 1, 1)
+
+
 def test_evidence_needs_text_or_a_location():
     with pytest.raises(ValueError, match="text or a location"):
         EvidenceSpan(paper_id="W1", kind="table")
