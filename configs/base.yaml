@@ -537,6 +537,19 @@ sft_training:
   logging_steps: 10
   seed: 42
 
+# Base vs fine-tuned answers to a few held-out test questions (compare-sft, on the L4 VM)
+sft_comparison:
+  base_model: Qwen/Qwen3-8B
+  adapter_dir: models/qwen3_8b_slag_lora/adapter
+  test_path: data/processed/sft/test.jsonl
+  output_dir: data/interim/sft_comparison
+  # 50 questions, from papers the model never trained on
+  questions_per_kind: {grounded: 22, general: 10, generalized: 10, refusal: 8}
+  # Answers are 1 to 4 sentences; the cap stops a base model that rambles
+  max_new_tokens: 512
+  batch_size: 8
+  seed: 42
+
 table_description:
   prompt_name: describe_table
   model: null  # null = use llm.model

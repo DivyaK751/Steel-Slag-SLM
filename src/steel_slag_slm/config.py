@@ -294,6 +294,19 @@ class SftTrainingSettings(BaseModel):
     seed: int
 
 
+class SftComparisonSettings(BaseModel):
+    """Which test questions the base and fine-tuned models answer, and how."""
+
+    base_model: str  # Hugging Face model id, the one the adapter was trained on
+    adapter_dir: Path  # train-sft's <output_dir>/adapter
+    test_path: Path  # build-sft-dataset's test.jsonl
+    output_dir: Path  # answers.jsonl and comparison.md
+    questions_per_kind: dict[str, int]  # e.g. {"grounded": 22, "refusal": 8}
+    max_new_tokens: int = Field(gt=0)
+    batch_size: int = Field(gt=0)
+    seed: int  # fixes which questions are drawn
+
+
 class TokenPrices(BaseModel):
     """List prices of one Gemini model, in US$ per million tokens."""
 
@@ -725,6 +738,13 @@ def load_sft_training_settings(config_path: Path = BASE_CONFIG_PATH) -> SftTrain
         key: PROJECT_ROOT / section[key] for key in ("data_dir", "output_dir", "figure_path")
     }
     return SftTrainingSettings(**{**section, **folders})
+
+
+def load_sft_comparison_settings(config_path: Path = BASE_CONFIG_PATH) -> SftComparisonSettings:
+    """Build the base vs fine-tuned comparison settings; paths are under the project."""
+    section = _read_base_config(config_path)["sft_comparison"]
+    paths = {key: PROJECT_ROOT / section[key] for key in ("adapter_dir", "test_path", "output_dir")}
+    return SftComparisonSettings(**{**section, **paths})
 
 
 def load_paper_qa_general_settings(

@@ -50,6 +50,7 @@ from steel_slag_slm.config import (
     load_retrieval_eval_set,
     load_screening_settings,
     load_settings,
+    load_sft_comparison_settings,
     load_sft_dataset_settings,
     load_sft_training_settings,
     load_slag_catalogue_settings,
@@ -751,6 +752,23 @@ def train_sft() -> None:
     figure_path = None if args.max_steps else settings.figure_path
     report = run_train_sft(settings, out_dir, figure_path, args.max_steps, args.resume)
     print(format_train_sft_summary(report, out_dir))
+
+
+def compare_sft() -> None:
+    """Answer held-out test questions with the base and fine-tuned models (needs a GPU)."""
+    # Imported here: the training libraries are only installed with `uv sync --group train`
+    from steel_slag_slm.pipelines.compare_sft import format_compare_summary, run_compare_sft
+
+    parser = argparse.ArgumentParser(description=compare_sft.__doc__)
+    parser.add_argument(
+        "--out-dir", type=Path, default=None, help="default: sft_comparison.output_dir"
+    )
+    args = parser.parse_args()
+    _setup_logging()
+    settings = load_sft_comparison_settings()
+    out_dir = args.out_dir or settings.output_dir
+    report = run_compare_sft(settings, out_dir)
+    print(format_compare_summary(report, out_dir))
 
 
 def _parse_shard(parser: argparse.ArgumentParser, text: str) -> tuple[int, int]:
