@@ -69,7 +69,7 @@ data it came from.
 ## Reader evaluation (2026-11-30)
 
 **Decision:** the reader is `gemini-3.8-flash` (the default `llm_gateway.reader_model`). It reads
-96% of the test questions right, about 11 points above Qwen3-8B, for roughly half a US cent a
+96% of the test questions right, 6 points above Qwen3-8B (90%), for roughly half a US cent a
 question. Qwen3-8B stays the open-model option, with thinking off.
 
 **Test:** 134 messages (94 edge cases + the mentor's 40), each with the form and tools it should
@@ -82,7 +82,7 @@ the corrected test.
 | --- | --- | --- | --- | --- |
 | Gemini 3.8 Flash | v5 | built in | **129/134 (96.3%)** | ~7.7 |
 | Gemini 3.8 Flash | v4 | built in | 128/134 (95.5%) | ~7.7 |
-| Qwen3-8B | v5 | off | pending | |
+| Qwen3-8B | v5 | off | **121/134 (90.3%)** | ~7.5 |
 | Qwen3-8B | v4 | off | 114/134 (85.1%) | ~4.5 |
 | Qwen3-8B | v4 | on | 87/108 (80.6%), stopped at 108; 90/108 with thinking off | ~7.6 |
 
