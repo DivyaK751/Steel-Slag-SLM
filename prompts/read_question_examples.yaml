@@ -7,7 +7,7 @@
 # not reading. Fields left out are empty. tests/unit/agents/test_form_examples.py checks that
 # every column named here exists.
 name: read_question_examples
-version: 1
+version: 2
 examples:
   # --- general kinds ---------------------------------------------------------------------
   - message: "Which sulfate resistance results are reported for concrete containing EAF slag?"
@@ -47,6 +47,9 @@ examples:
            filters: [{column: concrete_performance.steel_slag_type, op: "=", value: Ladle}]}
   - message: "but why is that?"
     form: {message_type: follow_up, values_only: false}
+  - message: "and with 15% instead?"
+    form: {message_type: follow_up, values_only: true,
+           filters: [{column: concrete_performance.scm_replacement_pct, op: "=", value: 15.0}]}
 
   # --- values only or reasoning ----------------------------------------------------------
   - message: "List the air content values measured in slag concrete mixes"
@@ -70,6 +73,14 @@ examples:
     form: {message_type: question, values_only: false,
            properties: [durability.chloride_resistance],
            search_query: "chloride resistance of steel slag concrete"}
+  - message: "What is the thermal conductivity of slag aggregate concrete?"
+    form: {message_type: question, values_only: true,
+           # no column records it, so no properties: the papers are searched instead
+           search_query: "thermal conductivity of steel slag aggregate concrete"}
+  - message: "How is phosphorus removed from converter slag?"
+    form: {message_type: question, values_only: false,
+           filters: [{column: processing.steel_slag_type, op: "=", value: BOF}],
+           search_query: "phosphorus removal from BOF steel slag"}
 
   # --- filters on columns other than slag type -------------------------------------------
   - message: "CO2 uptake of slags that were sieved before carbonation"
@@ -118,6 +129,16 @@ examples:
            properties: [feedstock_chemistry.free_mgo_pct],
            filters: [{column: feedstock_chemistry.free_mgo_pct, op: "<", value: 2.0}],
            search_query: "steel slags with low free MgO"}
+  - message: "Strength of slag mortar after half a year"
+    form: {message_type: question, values_only: true,
+           # no 6-month column: the nearest age's strength column
+           properties: [concrete_performance.compressive_strength_90d_mpa],
+           search_query: "long-term compressive strength of steel slag mortar"}
+  - message: "Which slags took up at least 150 kg of CO2 per tonne?"
+    form: {message_type: question, values_only: true,
+           properties: [carbon_uptake.co2_uptake_kg_per_t],
+           filters: [{column: carbon_uptake.co2_uptake_kg_per_t, op: ">", value: 150.0}],
+           search_query: "steel slags with high CO2 uptake per tonne"}
 
   # --- compositions the user states ------------------------------------------------------
   - message: "Ours is roughly 50% CaO and 10% SiO2 with 4% MnO. Could it absorb much CO2?"
@@ -149,6 +170,11 @@ examples:
     form: {message_type: question, values_only: true, about_my_slag: true,
            properties: [concrete_performance.compressive_strength_7d_mpa],
            search_query: "7-day compressive strength of steel slag concrete"}
+  - message: "What strength will we get if half the cement is replaced?"
+    form: {message_type: question, values_only: true, about_my_slag: true,
+           properties: [concrete_performance.compressive_strength_28d_mpa],
+           filters: [{column: concrete_performance.scm_replacement_pct, op: "=", value: 50.0}],
+           search_query: "compressive strength of concrete with 50% steel slag replacement"}
 
   # --- synonyms for slag types -----------------------------------------------------------
   - message: "Leaching from oxygen converter slag aggregates"
@@ -161,3 +187,8 @@ examples:
            properties: [feedstock_chemistry.free_cao_pct],
            filters: [{column: feedstock_chemistry.steel_slag_type, op: "=", value: Ladle}],
            search_query: "free lime in ladle furnace slag"}
+  - message: "Water absorption of concrete made with LD slag"
+    form: {message_type: question, values_only: true,
+           properties: [durability.water_absorption],
+           filters: [{column: durability.steel_slag_type, op: "=", value: BOF}],
+           search_query: "water absorption of concrete with BOF (LD) slag"}

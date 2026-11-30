@@ -63,5 +63,40 @@ data it came from.
   and the evidence. It needs the LiteLLM gateway, BigQuery and the Drive search index.
 - Lookup without a slag profile only reaches slags that are in the catalogue (slags with
   chemistry); values from papers that report no slag chemistry are found through paper search.
-- The reader is not fine-tuned. Its accuracy on message types, columns and filters still has to be
-  measured on a question set before deciding whether to fine-tune or use a larger model.
+- The reader is not fine-tuned. Its accuracy is measured below; Gemini 3.8 Flash reads well
+  enough that fine-tuning is not needed for it.
+
+## Reader evaluation (2026-11-30)
+
+**Decision:** the reader is `gemini-3.8-flash` (the default `llm_gateway.reader_model`). It reads
+96% of the test questions right, 6 points above Qwen3-8B (90%), for roughly half a US cent a
+question. Qwen3-8B stays the open-model option, with thinking off.
+
+**Test:** 134 messages (94 edge cases + the mentor's 40), each with the form and tools it should
+give. Only the reader and the router run; no tools. Four expectations were corrected on
+2026-11-30 to match the routing rules above: v10 and ms15 (reasoning, no filter, so papers
+only) and m2 and k1 ("what can I expect" is reasoning, so papers too). All scores below use
+the corrected test.
+
+| Reader | Prompt | Thinking | Passed | Seconds per question |
+| --- | --- | --- | --- | --- |
+| Gemini 3.8 Flash | v5 | built in | **129/134 (96.3%)** | ~7.7 |
+| Gemini 3.8 Flash | v4 | built in | 128/134 (95.5%) | ~7.7 |
+| Qwen3-8B | v5 | off | **121/134 (90.3%)** | ~7.5 |
+| Qwen3-8B | v4 | off | 114/134 (85.1%) | ~4.5 |
+| Qwen3-8B | v4 | on | 87/108 (80.6%), stopped at 108; 90/108 with thinking off | ~7.6 |
+
+**What changed in prompt v5:** rules for an age with no column (nearest strength column, never
+the notes column), total iron (`total_fe2o3_pct`), first-person questions with a stored
+profile (about the user's slag), properties no column records (no properties), and filter
+wording ("at least" is `>`, a named level is `=`, never several values of one column). Seven
+worked examples were added for kinds the readers missed, each in its matching section
+(40 in all).
+
+**Thinking:** Qwen3-8B with thinking on did no better (80.6% against 83.3% on the same 108
+questions) and took 70% longer. Its misses are missing knowledge of our columns and naming
+(LD slag is BOF, `> 30` against `= 30`), not reasoning, so thinking stays off.
+
+**Still wrong with Gemini v5:** a slag statement with no question read as chat (k5), copper
+slag read as off-topic (ms4), "how much CO2" read as reasoning (k3), and two questions
+missing a column (mm12, ms6).
