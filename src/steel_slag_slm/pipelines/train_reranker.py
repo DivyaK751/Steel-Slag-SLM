@@ -99,6 +99,7 @@ def train_reranker(
         save_strategy="steps",
         save_steps=settings.eval_steps,
         save_total_limit=2,
+        save_only_model=True,  # no optimizer state: checkpoints are never resumed, only compared
         load_best_model_at_end=True,
         metric_for_best_model=DEV_METRIC,
         logging_steps=10,
