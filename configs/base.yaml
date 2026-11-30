@@ -523,8 +523,8 @@ reranker_finetune:
   epochs: 1
   # Questions per step; each brings its positive, hard negatives and in-batch negatives
   batch_size: 16
-  # Passages per forward pass (cached loss): the same gradients, bounded GPU memory
-  mini_batch_size: 16
+  # Passages per forward pass (cached loss): the same gradients, memory a T4 can hold
+  mini_batch_size: 8
   in_batch_negatives: 2
   # Small, so one epoch adapts the reranker to this corpus without forgetting what it knew
   learning_rate: 2.0e-5

@@ -464,6 +464,17 @@ member chosen under `billed_to`, as for table descriptions. Questions are saved 
 papers already done. Settings are in the `reranker_training:` section of
 `configs/base.yaml`.
 
+Mining, training and evaluation run on a Colab GPU from
+[`notebooks/reports/2.0-kane-reranker-finetuning.ipynb`](notebooks/reports/2.0-kane-reranker-finetuning.ipynb).
+It scores the current reranker on the three retrieval test sets, mines each question's hard
+negatives from the live search's candidates, fine-tunes the reranker, and scores it again.
+Results are saved next to the questions in Drive. To score any reranker yourself:
+
+```bash
+uv run evaluate-retrieval --eval-set configs/retrieval_eval_heldout.yaml --index-corpus \
+    --reranker path/to/fine-tuned-model
+```
+
 ## Asking a question
 
 A model behind the LiteLLM gateway (`llm_gateway.reader_model`) reads each message into a form
