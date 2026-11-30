@@ -36,15 +36,33 @@ def load_store(service: Any, parsed_folder_id: str, model_name: str, dimension: 
         return VectorStore.empty(dimension)
 
     record = _parse_chunks_file(chunks_bytes)
+    _require_model(record, model_name, dimension)
+    index_bytes = drive_storage.read_file_bytes(service, store_folder_id, record["index_file"])
+    if index_bytes is None:
+        raise ValueError(f"the saved index file {record['index_file']!r} is missing from Drive")
+    return VectorStore.from_index_bytes(index_bytes, record["chunks"])
+
+
+def store_from_bytes(
+    chunks_bytes: bytes, index_bytes: bytes, model_name: str, dimension: int
+) -> VectorStore:
+    """Rebuild a saved store from its two files, chunks.json and the FAISS index, as
+    downloaded from Drive, e.g. where Drive cannot be reached (Kaggle).
+
+    Raises:
+        ValueError: If the store was built with another model or is inconsistent.
+    """
+    record = _parse_chunks_file(chunks_bytes)
+    _require_model(record, model_name, dimension)
+    return VectorStore.from_index_bytes(index_bytes, record["chunks"])
+
+
+def _require_model(record: dict[str, Any], model_name: str, dimension: int) -> None:
     if record["model"] != model_name or record["dimension"] != dimension:
         raise ValueError(
             f"the saved index was built with {record['model']} ({record['dimension']} dims); "
             f"it cannot be searched with {model_name} ({dimension} dims)"
         )
-    index_bytes = drive_storage.read_file_bytes(service, store_folder_id, record["index_file"])
-    if index_bytes is None:
-        raise ValueError(f"the saved index file {record['index_file']!r} is missing from Drive")
-    return VectorStore.from_index_bytes(index_bytes, record["chunks"])
 
 
 def load_chunks(service: Any, parsed_folder_id: str) -> list[Chunk]:
