@@ -35,7 +35,12 @@ def numbers_are_backed(pair: dict[str, Any]) -> bool:
 
     Formula digits (the 3 of SO3) are not numbers, and "0,6" matches "0.6".
     """
-    return _numbers(pair["answer"]) <= _numbers(" ".join(pair["evidence"]))
+    return not unbacked_numbers(pair["answer"], " ".join(pair["evidence"]))
+
+
+def unbacked_numbers(answer: str, sources: str) -> set[str]:
+    """Return the numbers in answer that sources does not contain ("0,6" matches "0.6")."""
+    return _numbers(answer) - _numbers(sources)
 
 
 def _numbers(text: str) -> set[str]:
