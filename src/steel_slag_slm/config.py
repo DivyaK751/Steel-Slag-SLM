@@ -246,6 +246,26 @@ class RerankerTrainingSettings(AgentSettings):
     questions_file_name: str
 
 
+class RerankerFinetuneSettings(BaseModel):
+    """How hard negatives are mined for the training questions and the reranker is trained."""
+
+    # Hard negatives per question: the current reranker's best-scored chunks without the answer
+    negatives_per_question: int = Field(gt=0)
+    # Of the found papers' chunks, only this many first-stage favourites are reranked
+    prefilter_chunks: int = Field(gt=0)
+    max_train_questions: int = Field(gt=0)  # sampled, so a Colab session fits in a night
+    max_dev_questions: int = Field(gt=0)
+    epochs: float = Field(gt=0)
+    batch_size: int = Field(gt=0)  # questions per training step
+    mini_batch_size: int = Field(gt=0)  # passages per forward pass; bounds GPU memory
+    in_batch_negatives: int = Field(gt=0)  # other questions' passages added per question
+    learning_rate: float = Field(gt=0)
+    warmup_ratio: float = Field(ge=0, lt=1)
+    eval_steps: int = Field(gt=0)
+    seed: int
+    examples_file_name: str  # saved beside the questions file
+
+
 class TokenPrices(BaseModel):
     """List prices of one Gemini model, in US$ per million tokens."""
 
@@ -676,6 +696,13 @@ def load_reranker_training_settings(
             "excluded_corpora": [CONFIGS_DIR / name for name in section["excluded_corpora"]],
         }
     )
+
+
+def load_reranker_finetune_settings(
+    config_path: Path = BASE_CONFIG_PATH,
+) -> RerankerFinetuneSettings:
+    """Build the hard-negative mining and reranker training settings."""
+    return RerankerFinetuneSettings(**_read_base_config(config_path)["reranker_finetune"])
 
 
 def load_embedding_settings(config_path: Path = BASE_CONFIG_PATH) -> EmbeddingSettings:

@@ -509,6 +509,30 @@ reranker_training:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
 
+# Hard-negative mining and training of embedding.reranker on the generated questions (Colab GPU)
+reranker_finetune:
+  # Each question's negatives: the current reranker's best-scored chunks of the papers search
+  # finds that do not contain the answer, the mistakes the live system would make
+  negatives_per_question: 7
+  # Of those papers' chunks, only the first-stage favourites are reranked, which cuts mining
+  # from about 7 s to under 1 s per question on a T4
+  prefilter_chunks: 50
+  # Questions sampled for one night on a T4; dev questions pick the best checkpoint
+  max_train_questions: 3000
+  max_dev_questions: 300
+  epochs: 1
+  # Questions per step; each brings its positive, hard negatives and in-batch negatives
+  batch_size: 16
+  # Passages per forward pass (cached loss): the same gradients, bounded GPU memory
+  mini_batch_size: 16
+  in_batch_negatives: 2
+  # Small, so one epoch adapts the reranker to this corpus without forgetting what it knew
+  learning_rate: 2.0e-5
+  warmup_ratio: 0.1
+  eval_steps: 40
+  seed: 13
+  examples_file_name: examples.jsonl
+
 # USD per 1 million tokens, standard on-demand text pricing, used only to estimate run costs.
 # Copy from https://cloud.google.com/vertex-ai/generative-ai/pricing (thinking tokens are billed
 # as output). Leave null when unknown and the report shows tokens without a cost.
