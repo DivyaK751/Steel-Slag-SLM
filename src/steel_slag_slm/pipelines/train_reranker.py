@@ -58,6 +58,21 @@ def dev_samples(examples: Sequence[TrainingExample]) -> list[dict[str, str | lis
     ]
 
 
+def mixed_precision() -> tuple[bool, bool]:
+    """Whether to train in (bf16, fp16): bf16 on GPUs built for it (A100, L4), fp16 on older
+    ones (T4), neither on a CPU.
+
+    torch.cuda.is_bf16_supported() also says yes on a T4, which only emulates bf16: training
+    there ran several times slower than in fp16.
+    """
+    import torch  # imported here: heavy, and only needed on a GPU machine
+
+    if not torch.cuda.is_available():
+        return False, False
+    native_bf16 = torch.cuda.is_bf16_supported(including_emulation=False)
+    return native_bf16, not native_bf16
+
+
 def train_reranker(
     train: Sequence[TrainingExample],
     dev: Sequence[TrainingExample],
@@ -67,7 +82,6 @@ def train_reranker(
 ) -> TrainingResult:
     """Fine-tune base_model and save the best checkpoint to output_dir / "final"."""
     # Imported here: the training libraries are heavy and only needed on a GPU machine
-    import torch
     from datasets import Dataset
     from sentence_transformers.base.sampler import BatchSamplers
     from sentence_transformers.cross_encoder import (
@@ -83,8 +97,7 @@ def train_reranker(
         model, num_negatives=settings.in_batch_negatives, mini_batch_size=settings.mini_batch_size
     )
     evaluator = CrossEncoderRerankingEvaluator(dev_samples(dev), at_k=10, name="dev")
-    # bf16 on GPUs that have it (A100, L4); fp16 on a T4
-    bf16 = torch.cuda.is_available() and torch.cuda.is_bf16_supported()
+    bf16, fp16 = mixed_precision()
     args = CrossEncoderTrainingArguments(
         output_dir=str(output_dir / "checkpoints"),
         num_train_epochs=settings.epochs,
@@ -92,7 +105,7 @@ def train_reranker(
         learning_rate=settings.learning_rate,
         warmup_ratio=settings.warmup_ratio,
         bf16=bf16,
-        fp16=torch.cuda.is_available() and not bf16,
+        fp16=fp16,
         batch_sampler=BatchSamplers.NO_DUPLICATES,  # no question sees its own text as negative
         eval_strategy="steps",
         eval_steps=settings.eval_steps,
