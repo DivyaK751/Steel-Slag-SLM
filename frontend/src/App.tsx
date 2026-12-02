@@ -10,17 +10,16 @@ import { Sidebar, type ChatSummary } from './components/Sidebar'
 import { SlagProfilePage } from './components/SlagProfilePage'
 import { WelcomeScreen } from './components/WelcomeScreen'
 import { loadSavedChat, saveChat } from './hooks/savedChat'
-import { conversationFrom, useChat } from './hooks/useChat'
+import { useChat } from './hooks/useChat'
 import { useModels } from './hooks/useModels'
 import { useProfile } from './hooks/useProfile'
-import { SAMPLE_CHATS } from './placeholder/sampleData'
 
-const LIVE_CHAT_ID = 'live' // the chat being typed in now; the rest of the list is sample history
+const LIVE_CHAT_ID = 'live' // the one chat in the list: the one being typed in now
 const NEW_CHAT_TITLE = 'New research chat'
 
 export default function App() {
   const [saved] = useState(loadSavedChat) // the chat from before a reload, if any
-  const { sessionId, messages, status, isStreaming, send, newChat, openChat } = useChat(saved)
+  const { sessionId, messages, status, isStreaming, send, newChat } = useChat(saved)
   const { profile, syncError, save } = useProfile(sessionId)
   const models = useModels()
   const isApiUp = models.models.length > 0
@@ -38,47 +37,25 @@ export default function App() {
     }
   }, [isApiUp])
   const [page, setPage] = useState<'chat' | 'sources' | 'profile'>('chat')
-  const [activeChatId, setActiveChatId] = useState(LIVE_CHAT_ID)
   const [liveTitle, setLiveTitle] = useState<string | null>(saved?.title ?? null)
   const [draft, setDraft] = useState<{ text: string; id: number } | null>(null) // a clicked suggestion
-  // The live chat while a sample chat is open, so going back to it restores it
-  const [parkedLive, setParkedLive] = useState<{ sessionId: string; messages: typeof messages } | null>(null)
 
   useEffect(() => {
-    // Keep the live chat for the next reload; sample chats are never saved
-    if (activeChatId === LIVE_CHAT_ID) saveChat({ sessionId, title: liveTitle, messages })
-  }, [activeChatId, sessionId, liveTitle, messages])
+    // Keep the chat for the next reload
+    saveChat({ sessionId, title: liveTitle, messages })
+  }, [sessionId, liveTitle, messages])
 
-  const activeSample = SAMPLE_CHATS.find((chat) => chat.id === activeChatId)
-  const chatTitle = activeSample?.title ?? liveTitle ?? NEW_CHAT_TITLE
-  const chats: ChatSummary[] = [{ id: LIVE_CHAT_ID, title: liveTitle ?? NEW_CHAT_TITLE, when: 'Just now' }, ...SAMPLE_CHATS]
+  const chatTitle = liveTitle ?? NEW_CHAT_TITLE
+  const chats: ChatSummary[] = [{ id: LIVE_CHAT_ID, title: chatTitle, when: 'Just now' }]
 
   function startNewChat() {
     newChat()
     setLiveTitle(null)
-    setParkedLive(null)
-    setActiveChatId(LIVE_CHAT_ID)
     setPage('chat')
-  }
-
-  function openSidebarChat(id: string) {
-    setPage('chat')
-    if (id === activeChatId) return
-    const sample = SAMPLE_CHATS.find((chat) => chat.id === id)
-    if (!sample) {
-      if (!parkedLive) return startNewChat()
-      openChat(parkedLive.messages, parkedLive.sessionId)
-      setParkedLive(null)
-      setActiveChatId(LIVE_CHAT_ID)
-      return
-    }
-    if (activeChatId === LIVE_CHAT_ID && messages.length > 0) setParkedLive({ sessionId, messages })
-    openChat(conversationFrom(sample.question, sample.answer, sample.citations))
-    setActiveChatId(id)
   }
 
   function sendMessage(text: string) {
-    if (activeChatId === LIVE_CHAT_ID && !liveTitle) setLiveTitle(text)
+    if (!liveTitle) setLiveTitle(text)
     void send(text, models.choice, models.writerLabel)
   }
 
@@ -86,10 +63,10 @@ export default function App() {
     <div className="app">
       <Sidebar
         chats={chats}
-        activeChatId={page === 'chat' ? activeChatId : null}
+        activeChatId={page === 'chat' ? LIVE_CHAT_ID : null}
         page={page}
         onNewChat={startNewChat}
-        onOpenChat={openSidebarChat}
+        onOpenChat={() => setPage('chat')}
         onOpenSources={() => setPage('sources')}
         onOpenProfile={() => setPage('profile')}
       />

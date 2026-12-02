@@ -1,6 +1,7 @@
 """Record types shared across modules."""
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import Literal
 
@@ -698,6 +699,61 @@ class KnowledgeStats(BaseModel):
     papers: int  # papers in the search index
     passages: int  # chunks in the search index: text, tables and figures
     tables: int  # extraction tables the lookup reads
+
+
+# One cell of a table preview: BigQuery's numbers stay numbers, everything else becomes text
+PreviewCell = str | int | float | bool | None
+
+
+class SourceColumn(BaseModel):
+    """One column of a table the assistant reads."""
+
+    name: str
+    type: str  # BigQuery type, e.g. STRING
+    description: str | None
+
+
+class SourceTable(BaseModel):
+    """One extraction table the assistant reads, for the sources page."""
+
+    name: str  # the table's name in its dataset, e.g. sheet_02_feedstock_chemistry
+    table_id: str  # project.dataset.table
+    sheet: str  # workbook tab the table stores, e.g. "6 Concrete Performance"
+    description: str | None
+    row_count: int
+    modified: datetime | None
+    columns: list[SourceColumn]
+
+
+class SourceRowPage(BaseModel):
+    """One page of a table's rows, each in the order of the table's columns."""
+
+    rows: list[list[PreviewCell]]
+    total: int  # rows in the table
+    offset: int  # position of the page's first row
+
+
+class SourcePaper(BaseModel):
+    """One paper in the search index, with its registry details, for the sources page."""
+
+    paper_id: str  # OpenAlex id
+    title: str | None  # None when the paper has no registry row
+    authors: list[str]
+    keywords: list[str]
+    year: int | None
+    doi: str | None
+    abstract: str | None
+    drive_link: str | None
+    added_at: datetime | None
+    passages: int  # chunks of this paper in the search index
+
+
+class SourcePaperPage(BaseModel):
+    """One page of the indexed papers that match a search."""
+
+    papers: list[SourcePaper]
+    total: int  # papers matching the search, across every page
+    offset: int  # position of the page's first paper among them
 
 
 class ChatEvent(BaseModel):

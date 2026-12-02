@@ -4,7 +4,7 @@ import { SUGGESTED_QUESTIONS } from '../placeholder/sampleData'
 export function WelcomeScreen({ onPick }: { onPick: (question: string) => void }) {
   return (
     <div className="welcome">
-      <h2>What are we sequestering today?</h2>
+      <h2>Welcome !</h2>
       <p>Ask about steel slag chemistry, carbonation experiments or carbon accounting.</p>
       <div className="suggestions">
         {SUGGESTED_QUESTIONS.map((question) => (

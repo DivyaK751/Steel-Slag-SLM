@@ -26,8 +26,8 @@ export function Sidebar(props: SidebarProps) {
           <LogoIcon />
         </span>
         <div>
-          <strong>SlagMind</strong>
-          <span>Carbon-negative research</span>
+          <strong>SlagBot</strong>
+          <span>Carbon Negative Solutions</span>
         </div>
       </div>
       <button type="button" className="sidebar-new" onClick={onNewChat}>
