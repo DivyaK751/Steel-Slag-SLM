@@ -36,6 +36,14 @@ answered from the evidence and streamed with its citations. Startup takes about 
 loads the search index and models); it needs the LiteLLM gateway, BigQuery and Drive, like
 `ask`.
 
+- While a message is answered, the API streams a status line for each step (reading, routing,
+  each tool, writing) and a `process` event with the question form and each tool's results.
+- The extraction sheets and the slag catalogue are read once, in the background at startup,
+  and every question filters them in memory. Restart the API after promoting a new
+  extraction run so the chat reads the new rows.
+- `GET /stats` gives the papers and passages in the loaded index and the tables the lookup
+  reads; the chat header shows them.
+
 ```bash
 uv run uvicorn backend.app:app --reload --port 8765
 curl -N -X POST localhost:8765/chat -H 'content-type: application/json' \
@@ -58,3 +66,16 @@ npm run lint       # oxlint; `npm run build` also type-checks
 "Add your slag" saves the user's slag profile (type, oxides, phases) in the browser and sends it to
 every new chat. Each `[S#]`/`[P#]` label in an answer shows its paper, authors, year, DOI and
 pages on hover; a label the evidence lacks is struck through.
+
+- **Process tab:** once an answer is finished, a Process tab next to it shows how it was
+  found: the question form, the tools in the order they ran with their times, the similar
+  slags, the lookup's rows (read, considered, kept), its columns and SQL, and the paper
+  passages with their scores.
+- **Confidence badge:** the answer's closing confidence line shows as a green, amber or red
+  badge, with its reason on hover.
+- **Suggestions:** details the question left out (e.g. curing age) show under the latest
+  answer; clicking one starts a follow-up in the message box.
+- **Sources:** the papers an answer cites show as pills under it, the first five and then
+  "+N more".
+- **Saved chat:** the chat being typed in is kept in the browser, so a reload shows it again.
+- While the API starts, the page shows "Starting the assistant…" and loads once it is up.

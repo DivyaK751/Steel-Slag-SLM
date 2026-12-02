@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
 import type { ModelInfo } from '../api/types'
 import { ArrowUpIcon, BrainIcon, ChevronDownIcon, PaperclipIcon } from './Icons'
@@ -16,6 +16,7 @@ interface ComposerProps {
   onWriterChange: (modelId: string) => void
   onThinkingChange: (isThinking: boolean) => void
   onSend: (text: string) => void
+  draft?: { text: string; id: number } | null // text to put in the box, e.g. a clicked suggestion
 }
 
 interface ModelSelectProps {
@@ -46,9 +47,23 @@ function ModelSelect({ job, hint, models, value, onChange }: ModelSelectProps) {
 /** The message box: Enter sends, Shift+Enter starts a new line; the models and thinking sit below. */
 export function Composer(props: ComposerProps) {
   const { isDisabled, models, readerId, writerId, isThinking, canThink } = props
-  const { onReaderChange, onWriterChange, onThinkingChange, onSend } = props
+  const { onReaderChange, onWriterChange, onThinkingChange, onSend, draft } = props
   const [text, setText] = useState('')
+  const box = useRef<HTMLTextAreaElement>(null)
   const canSend = !isDisabled && text.trim() !== ''
+
+  // A suggestion fills the box (set while rendering, as React advises for a changed prop) ...
+  const [shownDraft, setShownDraft] = useState(draft)
+  if (draft !== shownDraft) {
+    setShownDraft(draft)
+    if (draft) setText(draft.text)
+  }
+  useEffect(() => {
+    // ... and leaves the cursor at its end, for the user to finish it
+    if (!draft) return
+    box.current?.focus()
+    box.current?.setSelectionRange(draft.text.length, draft.text.length)
+  }, [draft])
 
   function submit(event?: FormEvent) {
     event?.preventDefault()
@@ -65,6 +80,7 @@ export function Composer(props: ComposerProps) {
   return (
     <form className="composer" onSubmit={submit}>
       <textarea
+        ref={box}
         aria-label="Message"
         placeholder="Ask about slag chemistry, carbonation data or papers…"
         rows={2}

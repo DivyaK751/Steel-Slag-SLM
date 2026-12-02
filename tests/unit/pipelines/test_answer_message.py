@@ -1,4 +1,5 @@
 from collections.abc import Iterator, Sequence
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -10,6 +11,8 @@ from steel_slag_slm.llm.gateway import ReplyPiece
 from steel_slag_slm.llm.prompts import load_prompt
 from steel_slag_slm.pipelines.answer_message import (
     BLANK_MESSAGE,
+    ROUTING,
+    RUNNING,
     SEARCHING,
     WRITING,
     ChatSession,
@@ -38,10 +41,12 @@ class FakeWriter:
 
 
 class FakeAssistant:
-    """The parts of Assistant that answer_message uses, with a canned prepare()."""
+    """The parts of Assistant that answer_message uses, with canned prepare_steps()."""
 
     def __init__(self, form: QuestionForm, plan: RoutePlan, pieces: list[str | ReplyPiece]) -> None:
-        self.prepared = PreparedEvidence(form, plan, ToolResults(passages=[PASSAGE]), EVIDENCE)
+        results = ToolResults(passages=[PASSAGE], search_query="free lime expansion")
+        self.prepared = PreparedEvidence(form, plan, results, EVIDENCE)
+        self.steps = [self.prepared]  # what prepare_steps yields; the last is the finished one
         self.writer = FakeWriter(pieces)
         self.answer_prompt = load_prompt("answer_question")
         self.answer_settings = AnswerSettings(prompt_name="answer_question", temperature=0.2)
@@ -53,11 +58,11 @@ class FakeAssistant:
         self.writer = FakeWriter([f"Written by {choice.answer_model}."])
         return self
 
-    def prepare(
+    def prepare_steps(
         self, message: str, profile: SlagProfile | None, previous: QuestionForm | None
-    ) -> PreparedEvidence:
+    ) -> Iterator[PreparedEvidence]:
         self.calls.append((message, profile, previous))
-        return self.prepared
+        yield from self.steps
 
     def paper_citations(self, paper_ids: Sequence[str]) -> dict[str, PaperCitation]:
         return {"W9": PaperCitation("Free lime in slag", ("A. Author",), 2021, None)}
@@ -72,12 +77,16 @@ def _events(
     return list(answer_message(message, session or ChatSession(), assistant, choice))  # type: ignore[arg-type]
 
 
-def test_a_question_streams_status_tokens_citations_then_done():
+def test_a_question_streams_status_process_tokens_citations_then_done():
     assistant = FakeAssistant(QUESTION, SEARCH, ["It hydrates ", "and swells [P1]."])
 
     events = _events(assistant)
 
-    assert [(e.type, e.text) for e in events[:2]] == [("status", SEARCHING), ("status", WRITING)]
+    assert [(e.type, e.text) for e in events[:3]] == [
+        ("status", SEARCHING),
+        ("process", ""),
+        ("status", WRITING),
+    ]
     assert "".join(e.text for e in events if e.type == "token") == "It hydrates and swells [P1]."
     citations = events[-2]
     assert citations.type == "citations"
@@ -93,8 +102,8 @@ def test_reasoning_streams_as_thinking_events_and_is_not_part_of_the_answer():
 
     events = _events(assistant)
 
-    assert [e.type for e in events[2:]] == ["thinking", "token", "citations", "done"]
-    assert events[2].text == "They ask about [P4]..."
+    assert [e.type for e in events[3:]] == ["thinking", "token", "citations", "done"]
+    assert events[3].text == "They ask about [P4]..."
     # Only the answer is cited: P4 in the reasoning gets no citation
     assert [c.label for c in events[-2].citations] == ["P1"]
 
@@ -118,8 +127,46 @@ def test_small_talk_skips_writing_status_and_keeps_the_earlier_question(message_
 
     events = _events(assistant, "hi", session)
 
-    assert [e.type for e in events] == ["status", "token", "done"]
+    assert [e.type for e in events] == ["status", "process", "token", "done"]
     assert session.previous == QUESTION
+
+
+def test_the_process_event_shows_the_form_and_the_search_before_the_answer():
+    events = _events(FakeAssistant(QUESTION, SEARCH, ["ok"]))
+
+    process = next(e.process for e in events if e.type == "process")
+    assert process is not None
+    assert process.read.search_query == "free lime expansion"
+    assert process.search is not None and process.search.query == "free lime expansion"
+    assert [(p.label, p.pages, p.is_in_evidence) for p in process.search.passages] == [
+        ("P1", [4], True)
+    ]
+
+
+def test_each_step_sends_its_process_and_the_running_tool_as_status():
+    assistant = FakeAssistant(QUESTION, SEARCH, ["ok"])
+    done = assistant.prepared
+    read = replace(done, results=ToolResults(), evidence="")
+    assistant.steps = [read, replace(read, running="paper_search"), done]
+
+    events = [e for e in _events(assistant) if e.type in ("status", "process")]
+
+    assert [(e.type, e.text) for e in events] == [
+        ("status", SEARCHING),
+        ("process", ""),
+        ("status", ROUTING),
+        ("process", ""),
+        ("status", RUNNING["paper_search"]),
+        ("process", ""),
+        ("status", WRITING),
+    ]
+    traces = [e.process for e in events if e.process]
+    assert [(t.running, t.is_done) for t in traces] == [
+        (None, False),
+        ("paper_search", False),
+        (None, True),
+    ]
+    assert traces[0].planned == ["paper_search"]
 
 
 def test_a_made_up_label_gets_no_citation_and_is_logged(caplog):

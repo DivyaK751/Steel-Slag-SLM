@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import type { ChatEvent } from '../api/types'
+import type { ChatEvent, ProcessTrace } from '../api/types'
 import { applyEvent, conversationFrom, type ChatMessage } from './useChat'
 
 const EMPTY_ANSWER: ChatMessage = {
@@ -49,6 +49,14 @@ describe('applyEvent', () => {
     const citation = { label: 'P1', paper_id: 'W1', title: null, authors: [], year: null, doi: null, pages: [] }
 
     expect(apply([{ type: 'citations', citations: [citation] }]).citations).toEqual([citation])
+  })
+
+  it('stores the process trace without changing the answer', () => {
+    const process = { tools: [{ tool: 'lookup', seconds: 0.4 }], notes: [] } as unknown as ProcessTrace
+    const message = apply([{ type: 'process', process }, { type: 'token', text: 'Strength.' }])
+
+    expect(message.process).toBe(process)
+    expect(message.text).toBe('Strength.')
   })
 
   it('keeps the partial answer and adds the error after it', () => {

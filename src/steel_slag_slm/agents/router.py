@@ -4,7 +4,8 @@ The model only reads the question; code decides which tools run and with what in
 same form always gives the same calls and every routing decision can be tested.
 """
 
-from collections.abc import Callable, Sequence
+import time
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from functools import partial
 from typing import Literal, get_args
@@ -14,7 +15,7 @@ from steel_slag_slm.agents.table_filters import filter_lookup, is_slag_level
 from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry
 from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.similar_slags import SimilarSlags, SlagProfile
-from steel_slag_slm.rag.slag_lookup import SlagLookup
+from steel_slag_slm.rag.slag_lookup import SlagLookup, lookup_rows
 from steel_slag_slm.schemas import SteelSlagType
 
 ToolName = Literal["similar_slags", "lookup", "paper_search"]
@@ -62,6 +63,8 @@ class ToolResults:
     lookup: SlagLookup | None = None
     passages: list[SearchHit] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
+    search_query: str = ""  # what the papers were searched with, when they were
+    seconds: dict[str, float] = field(default_factory=dict)  # time each tool took, by name
 
 
 def _slag_type_filter(form: QuestionForm) -> str | None:
@@ -148,7 +151,7 @@ def thin_lookup_reasons(
 ) -> list[str]:
     """Why the lookup's values are too few to answer from alone: fewer than min_papers papers
     behind them, or an asked-for column no returned row reports. Empty when they are enough."""
-    rows = [row for slag in lookup.slags for sheet in slag.rows_by_sheet.values() for row in sheet]
+    rows = lookup_rows(lookup)
     reasons = []
     papers = {row.source_id for row in rows}
     if len(papers) < min_papers:
@@ -187,29 +190,61 @@ def run_route(
     values (thin_lookup_reasons). Papers are searched with the form's stand-alone query, or the
     question itself if empty.
     """
-    query = form.search_query.strip() or question
     results = ToolResults(notes=list(plan.notes))
+    for _ in route_steps(
+        question, plan, form, tools, columns, search_top_k, min_lookup_papers, results
+    ):
+        pass
+    return results
+
+
+def route_steps(
+    question: str,
+    plan: RoutePlan,
+    form: QuestionForm,
+    tools: RouteTools,
+    columns: Sequence[FormColumn],
+    search_top_k: int,
+    min_lookup_papers: int,
+    results: ToolResults,
+) -> Iterator[ToolName]:
+    """run_route one tool at a time: yield each tool's name just before it runs, filling
+    results as each one finishes, so a caller can show the progress."""
+    query = form.search_query.strip() or question
+
+    def search() -> Iterator[ToolName]:
+        yield "paper_search"
+        started = time.perf_counter()
+        results.passages = tools.paper_search(query, search_top_k)
+        results.search_query = query
+        results.seconds["paper_search"] = time.perf_counter() - started
+
     for call in plan.calls:
+        if call.tool == "paper_search":
+            yield from search()
+            continue
+        if call.tool == "similar_slags" and plan.profile is None:
+            continue
+        yield call.tool
+        started = time.perf_counter()
         if call.tool == "similar_slags" and plan.profile is not None:
             results.similar = tools.similar_slags(plan.profile)
             if results.similar.reason_if_empty:
                 results.notes.append(results.similar.reason_if_empty)
         elif call.tool == "lookup":
             results.lookup = _lookup(call, form, tools, columns, results.similar)
-        elif call.tool == "paper_search":
-            results.passages = tools.paper_search(query, search_top_k)
+        results.seconds[call.tool] = time.perf_counter() - started
     if results.passages or plan.reply_only:
-        return results
+        return
     if results.lookup is None or not results.lookup.slags:
         if results.lookup is not None or results.similar is not None:
             results.notes.append("The extraction tables have no values for this question")
-        results.passages = tools.paper_search(query, search_top_k)
-        return results
+        yield from search()
+        return
     thin = thin_lookup_reasons(results.lookup, form, columns, min_lookup_papers)
     if thin:
         results.notes += thin
-        results.passages = tools.paper_search(query, search_top_k)
-    return results
+        yield from search()
 
 
 def _lookup(

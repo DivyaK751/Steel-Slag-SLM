@@ -162,6 +162,9 @@ def test_when_the_tables_have_nothing_the_papers_are_searched_with_the_question(
     assert recorder.asked[-1] == ("search", "how reactive?")
     assert "No EAF slag to compare" in results.notes
     assert results.passages
+    # The fallback search is recorded after the tools that ran first, with its query
+    assert list(results.seconds) == ["similar_slags", "lookup", "paper_search"]
+    assert results.search_query == "how reactive?"
 
 
 def test_a_reasoning_question_with_columns_but_no_filters_only_searches_the_papers():

@@ -1,7 +1,9 @@
 """From a user's message to the evidence the answer model reads: read, route, run, package."""
 
 import logging
-from collections.abc import Callable, Sequence
+import threading
+import time
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from functools import cache
 
@@ -20,10 +22,11 @@ from steel_slag_slm.agents.question_reader import read_question
 from steel_slag_slm.agents.router import (
     RoutePlan,
     RouteTools,
+    ToolName,
     ToolResults,
     add_paper_search,
     plan_route,
-    run_route,
+    route_steps,
 )
 from steel_slag_slm.config import (
     QuestionRoutingSettings,
@@ -32,12 +35,13 @@ from steel_slag_slm.config import (
     SlagReference,
 )
 from steel_slag_slm.data.column_values import read_seen_values
+from steel_slag_slm.data.extraction_lookup import SheetCache
 from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry, read_catalogue
 from steel_slag_slm.llm.gateway import JsonModel
 from steel_slag_slm.llm.prompts import PromptTemplate
 from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.similar_slags import SimilarSlags, SlagProfile, find_similar_slags
-from steel_slag_slm.rag.slag_lookup import SlagLookup, lookup_slags
+from steel_slag_slm.rag.slag_lookup import LOOKUP_SHEETS, SlagLookup, lookup_slags
 
 logger = logging.getLogger(__name__)
 _UNREAD = "The question could not be read into a form; the papers were searched with it as typed"
@@ -51,6 +55,9 @@ class PreparedEvidence:
     plan: RoutePlan
     results: ToolResults
     evidence: str  # what the answer model reads
+    read_seconds: float = 0.0  # time the reader took to fill the form
+    is_read: bool = True  # False: the reader gave no valid form, so the message was searched
+    running: ToolName | None = None  # the tool running now, while the steps are reported
 
 
 def load_form_columns(
@@ -69,17 +76,28 @@ def build_route_tools(
     data_project: str | None = None,
 ) -> RouteTools:
     """The router's tools on the real data: the catalogue and sheets in BigQuery, and the
-    paper search passed in. The catalogue is read once, on first use; lookup also reads the
-    slags it lacks straight from the sheets.
+    paper search passed in. The catalogue and the sheets are read once, in the background
+    from the start, so questions use them from memory; lookup also reads the slags the
+    catalogue lacks from the sheets.
 
     data_project holds the tables when it differs from the client's (billing) project.
     """
     dataset_id = f"{data_project or client.project}.{catalogue_settings.dataset}"
     table_id = f"{dataset_id}.{catalogue_settings.table}"
+    sheets = SheetCache(client, dataset_id, [table.table for table in LOOKUP_SHEETS])
 
     @cache
     def catalogue() -> tuple[SlagCatalogueEntry, ...]:
         return tuple(read_catalogue(client, table_id))
+
+    def load_tables() -> None:
+        try:
+            catalogue()
+            sheets.load()
+        except Exception:  # the first question reads them again and reports the failure
+            logger.exception("Reading the extraction tables at startup failed")
+
+    threading.Thread(target=load_tables, name="load-extraction-tables", daemon=True).start()
 
     def similar(profile: SlagProfile) -> SimilarSlags:
         return find_similar_slags(
@@ -90,7 +108,7 @@ def build_route_tools(
         entries: Sequence[SlagCatalogueEntry] | None,
         narrow: Callable[[SlagLookup], SlagLookup],
     ) -> SlagLookup:
-        return lookup_slags(client, dataset_id, entries, catalogue(), narrow)
+        return lookup_slags(client, dataset_id, entries, catalogue(), narrow, sheets)
 
     return RouteTools(similar, lookup, paper_search)
 
@@ -112,11 +130,33 @@ def prepare_evidence(
     An age with no column of its own uses the nearest one, and the papers are searched too.
     examples, if given, picks the worked examples shown to the reader with this message.
     """
+    *_, prepared = prepare_steps(
+        question, model, prompt, columns, tools, settings, profile, previous, examples
+    )
+    return prepared
+
+
+def prepare_steps(
+    question: str,
+    model: JsonModel,
+    prompt: PromptTemplate,
+    columns: list[FormColumn],
+    tools: RouteTools,
+    settings: QuestionRoutingSettings,
+    profile: SlagProfile | None = None,
+    previous: QuestionForm | None = None,
+    examples: ExamplePicker | None = None,
+) -> Iterator[PreparedEvidence]:
+    """prepare_evidence step by step: once the form is read, then as each tool starts (its
+    name in running), and last the finished evidence. Earlier ones have no evidence yet."""
     shown = examples.pick(question) if examples else []
+    started = time.perf_counter()
+    is_read = True
     try:
         form = read_question(question, model, prompt, columns, profile, previous, shown)
     except ValueError as error:
         logger.warning("Reading the question failed, searching the papers instead: %s", error)
+        is_read = False
         form = QuestionForm(message_type="question", search_query=question)
         plan = add_paper_search(plan_route(form, None, columns), [_UNREAD])
     else:
@@ -125,8 +165,20 @@ def prepare_evidence(
         plan = plan_route(form, profile, columns)
         if ages.notes:
             plan = add_paper_search(plan, ages.notes)
-    results = run_route(
-        question, plan, form, tools, columns, settings.search_top_k, settings.min_lookup_papers
+    read_seconds = time.perf_counter() - started
+    results = ToolResults(notes=list(plan.notes))
+    yield PreparedEvidence(form, plan, results, "", read_seconds, is_read)
+    steps = route_steps(
+        question,
+        plan,
+        form,
+        tools,
+        columns,
+        settings.search_top_k,
+        settings.min_lookup_papers,
+        results,
     )
+    for tool in steps:
+        yield PreparedEvidence(form, plan, results, "", read_seconds, is_read, tool)
     evidence = build_evidence(question, plan, form, results, settings.evidence_max_chars)
-    return PreparedEvidence(form, plan, results, evidence)
+    yield PreparedEvidence(form, plan, results, evidence, read_seconds, is_read)
