@@ -1,4 +1,5 @@
 import type { Citation } from '../api/types'
+import { doiLink } from '../citations/doiLink'
 
 const MAX_AUTHORS = 3
 
@@ -32,8 +33,8 @@ export function CitationChip({ label, citation, isAnswerDone }: CitationChipProp
         {citation.authors.length > 0 && <span>{formatAuthors(citation.authors)}</span>}
         <span>{[citation.year ?? 'n.d.', pages].filter(Boolean).join(' · ')}</span>
         {citation.doi && (
-          <a href={`https://doi.org/${citation.doi}`} target="_blank" rel="noreferrer">
-            doi:{citation.doi}
+          <a href={doiLink(citation.doi).href} target="_blank" rel="noreferrer">
+            {doiLink(citation.doi).text}
           </a>
         )}
       </span>

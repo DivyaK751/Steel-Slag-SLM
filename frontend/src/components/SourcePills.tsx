@@ -1,4 +1,5 @@
 import type { Citation } from '../api/types'
+import { doiLink } from '../citations/doiLink'
 
 /** "Huijgen 2005 · Title": first author's surname, year and title. */
 function pillLabel(citation: Citation): string {
@@ -17,7 +18,7 @@ export function SourcePills({ citations }: { citations: Citation[] }) {
     <div className="source-pills">
       {papers.map((citation) =>
         citation.doi ? (
-          <a key={citation.paper_id} className="source-pill" href={`https://doi.org/${citation.doi}`} target="_blank" rel="noreferrer">
+          <a key={citation.paper_id} className="source-pill" href={doiLink(citation.doi).href} target="_blank" rel="noreferrer">
             {pillLabel(citation)}
           </a>
         ) : (
