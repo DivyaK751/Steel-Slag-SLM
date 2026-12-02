@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { loadSavedChat, saveChat } from './savedChat'
-import type { ChatMessage } from './useChat'
+import type { ChatMessage } from '../chats/messages'
 
 function memoryStorage(): Storage {
   const items = new Map<string, string>()

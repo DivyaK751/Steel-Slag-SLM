@@ -1,4 +1,4 @@
-import type { ChatMessage } from './useChat'
+import type { ChatMessage } from '../chats/messages'
 
 const STORAGE_KEY = 'steel-slag-live-chat'
 

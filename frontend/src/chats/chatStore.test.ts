@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { STREAM_CUT_MESSAGE } from '../api/chatStream'
-import type { ChatMessage } from '../hooks/useChat'
+import type { ChatMessage } from './messages'
 import {
   MAX_CHATS,
   deleteChat,

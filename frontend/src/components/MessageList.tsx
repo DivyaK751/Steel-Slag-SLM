@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import type { ChatMessage } from '../hooks/useChat'
+import type { ChatMessage } from '../chats/messages'
 import { Message } from './Message'
 import { StatusLine } from './StatusLine'
 

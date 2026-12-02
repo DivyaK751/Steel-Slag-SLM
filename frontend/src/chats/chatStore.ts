@@ -1,5 +1,5 @@
 import { STREAM_CUT_MESSAGE } from '../api/chatStream'
-import { applyEvent, type ChatMessage } from '../hooks/useChat'
+import { applyEvent, type ChatMessage } from './messages'
 import { indexedDbStore, type KeyValueStore } from './keyValue'
 
 const INDEX_KEY = 'chat-index'
