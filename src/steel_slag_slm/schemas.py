@@ -644,7 +644,8 @@ class LookupTrace(BaseModel):
     """The table lookup: the queries run, then how the question's filters narrowed the rows."""
 
     queries: list[str]
-    paper_count: int | None  # papers the queries were limited to; None: every paper
+    is_cached: bool  # True: the rows came from the tables read once at startup
+    paper_count: int | None  # papers the rows were limited to; None: every paper
     rows_read: int
     slags_considered: int
     rows_considered: int

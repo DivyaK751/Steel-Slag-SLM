@@ -84,6 +84,7 @@ export interface ProcessTrace {
   } | null
   lookup: {
     queries: string[]
+    is_cached: boolean // the rows came from the tables read once at startup
     paper_count: number | null // papers the queries were limited to; null: every paper
     rows_read: number
     slags_considered: number

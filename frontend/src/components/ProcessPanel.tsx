@@ -184,7 +184,7 @@ export function ProcessPanel({ process, isStopped = false }: { process: ProcessT
       {lookup && (
         <Step number={step++} title="Extraction tables (BigQuery)">
           <div className="process-funnel">
-            <div><strong>{count(lookup.rows_read)}</strong><span>rows read{lookup.paper_count !== null && ` from ${lookup.paper_count} papers`}</span></div>
+            <div><strong>{count(lookup.rows_read)}</strong><span>rows {lookup.is_cached ? 'taken from the cached tables' : 'read'}{lookup.paper_count !== null && `, for ${lookup.paper_count} papers`}</span></div>
             <div><strong>{count(lookup.rows_considered)}</strong><span>rows on {count(lookup.slags_considered)} slags</span></div>
             <div className="is-kept"><strong>{count(lookup.rows_kept)}</strong><span>rows kept · {lookup.slags_kept} slags · {lookup.papers_kept} papers</span></div>
           </div>
@@ -200,7 +200,7 @@ export function ProcessPanel({ process, isStopped = false }: { process: ProcessT
             <p className="muted">No rows from: {lookup.sheets_without_data.join(', ')}</p>
           )}
           <details className="process-more">
-            <summary>{lookup.queries.length} SQL queries run</summary>
+            <summary>{lookup.queries.length} SQL queries{lookup.is_cached ? ', run once when the assistant started' : ' run'}</summary>
             <pre className="process-sql">{lookup.queries.join(';\n')}</pre>
           </details>
         </Step>

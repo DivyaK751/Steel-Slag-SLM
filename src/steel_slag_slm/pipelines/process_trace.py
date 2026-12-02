@@ -90,6 +90,7 @@ def _lookup_trace(lookup: SlagLookup, form: QuestionForm) -> LookupTrace:
     order: dict[ColumnRole, int] = {"asked": 0, "filter": 1, "other": 2}
     return LookupTrace(
         queries=list(reads.queries) if reads else [],
+        is_cached=reads.is_cached if reads else False,
         paper_count=reads.paper_count if reads else None,
         rows_read=reads.rows_read if reads else len(rows),
         slags_considered=reads.slags_considered if reads else len(lookup.slags),

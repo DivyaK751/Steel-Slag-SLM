@@ -1,6 +1,7 @@
 """From a user's message to the evidence the answer model reads: read, route, run, package."""
 
 import logging
+import threading
 import time
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
@@ -34,12 +35,13 @@ from steel_slag_slm.config import (
     SlagReference,
 )
 from steel_slag_slm.data.column_values import read_seen_values
+from steel_slag_slm.data.extraction_lookup import SheetCache
 from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry, read_catalogue
 from steel_slag_slm.llm.gateway import JsonModel
 from steel_slag_slm.llm.prompts import PromptTemplate
 from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.similar_slags import SimilarSlags, SlagProfile, find_similar_slags
-from steel_slag_slm.rag.slag_lookup import SlagLookup, lookup_slags
+from steel_slag_slm.rag.slag_lookup import LOOKUP_SHEETS, SlagLookup, lookup_slags
 
 logger = logging.getLogger(__name__)
 _UNREAD = "The question could not be read into a form; the papers were searched with it as typed"
@@ -74,17 +76,28 @@ def build_route_tools(
     data_project: str | None = None,
 ) -> RouteTools:
     """The router's tools on the real data: the catalogue and sheets in BigQuery, and the
-    paper search passed in. The catalogue is read once, on first use; lookup also reads the
-    slags it lacks straight from the sheets.
+    paper search passed in. The catalogue and the sheets are read once, in the background
+    from the start, so questions use them from memory; lookup also reads the slags the
+    catalogue lacks from the sheets.
 
     data_project holds the tables when it differs from the client's (billing) project.
     """
     dataset_id = f"{data_project or client.project}.{catalogue_settings.dataset}"
     table_id = f"{dataset_id}.{catalogue_settings.table}"
+    sheets = SheetCache(client, dataset_id, [table.table for table in LOOKUP_SHEETS])
 
     @cache
     def catalogue() -> tuple[SlagCatalogueEntry, ...]:
         return tuple(read_catalogue(client, table_id))
+
+    def load_tables() -> None:
+        try:
+            catalogue()
+            sheets.load()
+        except Exception:  # the first question reads them again and reports the failure
+            logger.exception("Reading the extraction tables at startup failed")
+
+    threading.Thread(target=load_tables, name="load-extraction-tables", daemon=True).start()
 
     def similar(profile: SlagProfile) -> SimilarSlags:
         return find_similar_slags(
@@ -95,7 +108,7 @@ def build_route_tools(
         entries: Sequence[SlagCatalogueEntry] | None,
         narrow: Callable[[SlagLookup], SlagLookup],
     ) -> SlagLookup:
-        return lookup_slags(client, dataset_id, entries, catalogue(), narrow)
+        return lookup_slags(client, dataset_id, entries, catalogue(), narrow, sheets)
 
     return RouteTools(similar, lookup, paper_search)
 

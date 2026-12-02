@@ -41,7 +41,7 @@ def test_filters_read_as_column_operator_value():
 
 def test_the_trace_shows_the_form_the_tools_in_order_and_the_lookup_counts():
     lookup = lookup_of([SlagEvidence("S1", ENTRY, None, {ROW.sheet: [ROW]})])
-    reads = LookupReads(("SELECT * FROM `d.sheet_06`",), None, 120, 30, 80)
+    reads = LookupReads(("SELECT * FROM `d.sheet_06`",), True, None, 120, 30, 80)
     results = ToolResults(lookup=replace(lookup, reads=reads))
     results.seconds = {"lookup": 0.5, "paper_search": 2.0}
 
@@ -52,6 +52,7 @@ def test_the_trace_shows_the_form_the_tools_in_order_and_the_lookup_counts():
     assert [step.tool for step in trace.tools] == ["lookup", "paper_search"]
     assert trace.lookup is not None
     assert trace.lookup.queries == ["SELECT * FROM `d.sheet_06`"]
+    assert trace.lookup.is_cached
     assert (trace.lookup.rows_read, trace.lookup.rows_considered, trace.lookup.rows_kept) == (
         120,
         80,
