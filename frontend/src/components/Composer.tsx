@@ -1,22 +1,69 @@
-import { useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
-import { MODELS } from '../placeholder/sampleData'
+import type { ModelInfo } from '../api/types'
 import { ArrowUpIcon, BrainIcon, ChevronDownIcon, PaperclipIcon } from './Icons'
+
+const THINKING_OFF_HINT = 'Only Qwen can switch thinking; Gemini always reasons internally'
 
 interface ComposerProps {
   isDisabled: boolean
-  modelId: string
+  models: ModelInfo[]
+  readerId: string
+  writerId: string
   isThinking: boolean
-  onModelChange: (modelId: string) => void
+  canThink: boolean // a picked model can switch thinking (Qwen)
+  onReaderChange: (modelId: string) => void
+  onWriterChange: (modelId: string) => void
   onThinkingChange: (isThinking: boolean) => void
   onSend: (text: string) => void
+  draft?: { text: string; id: number } | null // text to put in the box, e.g. a clicked suggestion
 }
 
-/** The message box: Enter sends, Shift+Enter starts a new line; model and thinking sit below. */
+interface ModelSelectProps {
+  job: string
+  hint: string
+  models: ModelInfo[]
+  value: string
+  onChange: (modelId: string) => void
+}
+
+/** One compact model menu, named for its job (Reader or Writer). */
+function ModelSelect({ job, hint, models, value, onChange }: ModelSelectProps) {
+  return (
+    <label className="model-select" title={hint}>
+      <span className="model-select-job">{job}</span>
+      <select aria-label={`${job} model`} value={value} onChange={(event) => onChange(event.target.value)}>
+        {models.map((model) => (
+          <option key={model.id} value={model.id}>
+            {model.label}
+          </option>
+        ))}
+      </select>
+      <ChevronDownIcon />
+    </label>
+  )
+}
+
+/** The message box: Enter sends, Shift+Enter starts a new line; the models and thinking sit below. */
 export function Composer(props: ComposerProps) {
-  const { isDisabled, modelId, isThinking, onModelChange, onThinkingChange, onSend } = props
+  const { isDisabled, models, readerId, writerId, isThinking, canThink } = props
+  const { onReaderChange, onWriterChange, onThinkingChange, onSend, draft } = props
   const [text, setText] = useState('')
+  const box = useRef<HTMLTextAreaElement>(null)
   const canSend = !isDisabled && text.trim() !== ''
+
+  // A suggestion fills the box (set while rendering, as React advises for a changed prop) ...
+  const [shownDraft, setShownDraft] = useState(draft)
+  if (draft !== shownDraft) {
+    setShownDraft(draft)
+    if (draft) setText(draft.text)
+  }
+  useEffect(() => {
+    // ... and leaves the cursor at its end, for the user to finish it
+    if (!draft) return
+    box.current?.focus()
+    box.current?.setSelectionRange(draft.text.length, draft.text.length)
+  }, [draft])
 
   function submit(event?: FormEvent) {
     event?.preventDefault()
@@ -33,6 +80,7 @@ export function Composer(props: ComposerProps) {
   return (
     <form className="composer" onSubmit={submit}>
       <textarea
+        ref={box}
         aria-label="Message"
         placeholder="Ask about slag chemistry, carbonation data or papers…"
         rows={2}
@@ -44,21 +92,27 @@ export function Composer(props: ComposerProps) {
         <button type="button" className="icon-button" aria-label="Attach file" title="Coming soon" disabled>
           <PaperclipIcon />
         </button>
-        <label className="model-select">
-          <select aria-label="Model" value={modelId} onChange={(event) => onModelChange(event.target.value)}>
-            {MODELS.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDownIcon />
-        </label>
+        <ModelSelect
+          job="Reader"
+          hint="Reads your question and picks what to search"
+          models={models}
+          value={readerId}
+          onChange={onReaderChange}
+        />
+        <ModelSelect
+          job="Writer"
+          hint="Writes the answer from the evidence"
+          models={models}
+          value={writerId}
+          onChange={onWriterChange}
+        />
         <button
           type="button"
           role="switch"
           className="thinking-switch"
           aria-checked={isThinking}
+          disabled={!canThink}
+          title={canThink ? 'Let Qwen reason before it answers' : THINKING_OFF_HINT}
           onClick={() => onThinkingChange(!isThinking)}
         >
           <BrainIcon /> Thinking

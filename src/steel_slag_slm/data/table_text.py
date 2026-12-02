@@ -1,6 +1,9 @@
 """Read parsed tables as text: their "Table N" label, rows, a compact form and contents lists."""
 
 import re
+from collections.abc import Callable
+
+from steel_slag_slm.schemas import TableDescription
 
 # Docling pads every cell to its column's width and adds a |---| line; neither carries content
 _SEPARATOR_ROW = re.compile(r"^\s*\|?[\s|:-]+\|?\s*$")
@@ -73,3 +76,35 @@ def table_label(text: str) -> str | None:
 def is_contents_list(text: str) -> bool:
     """Return True for a table of contents: dotted leader lines or a contents heading."""
     return _CONTENTS_LIST.search(text) is not None
+
+
+def description_lines(
+    description: TableDescription | None, fits: Callable[[str], bool] = lambda _: True
+) -> list[str]:
+    """Return a table description as lines, most useful first, that fit together.
+
+    The summary is always kept; a later line that would no longer fit is left out.
+    """
+    if description is None:
+        return []
+    columns = [
+        f"{column.label}: {column.meaning}" + (f" [{column.unit}]" if column.unit else "")
+        for column in description.columns
+        if column.meaning  # a column's label and unit are already in the header row
+    ]
+    candidates = [
+        _labelled("Columns", columns, "; "),
+        _labelled("Terms", [f"{term.term}: {term.meaning}" for term in description.terms], "; "),
+        _labelled("Conditions", description.conditions, "; "),
+        _labelled("Samples", description.samples, ", "),
+        _labelled("Also called", description.synonyms, ", "),
+    ]
+    lines = [description.summary.strip()]
+    for line in filter(None, candidates):
+        if fits("\n".join([*lines, line])):
+            lines.append(line)
+    return [line for line in lines if line]
+
+
+def _labelled(label: str, items: list[str], separator: str) -> str:
+    return f"{label}: {separator.join(items)}" if items else ""

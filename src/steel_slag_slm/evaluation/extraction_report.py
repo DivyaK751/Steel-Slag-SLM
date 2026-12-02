@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 from openpyxl.styles import Font
 
 from steel_slag_slm.data.extraction_tables import SHEET_TABLES, data_columns
@@ -127,6 +128,12 @@ def column_rows(cells: Sequence[JudgedCell], tables: Sequence[JudgedTable]) -> l
     return rows
 
 
+def _cell_value(value: Any) -> Any:
+    # Parsed text can hold control characters (e.g. a mangled "Tetsu-to-Hagané"), which
+    # Excel cells can't store
+    return ILLEGAL_CHARACTERS_RE.sub("", value) if isinstance(value, str) else value
+
+
 def save_workbook(path: Path, sheets: dict[str, Sequence[dict[str, Any]]]) -> None:
     """Save each list of rows as a sheet with a bold, frozen header row of its keys."""
     workbook = Workbook()
@@ -141,7 +148,7 @@ def save_workbook(path: Path, sheets: dict[str, Sequence[dict[str, Any]]]) -> No
             cell.font = BOLD
         sheet.freeze_panes = "A2"
         for row in rows:
-            sheet.append([row.get(header) for header in headers])
+            sheet.append([_cell_value(row.get(header)) for header in headers])
     path.parent.mkdir(parents=True, exist_ok=True)
     workbook.save(path)
 

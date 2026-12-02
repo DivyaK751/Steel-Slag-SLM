@@ -1,5 +1,5 @@
 name: answer_question
-version: 1
+version: 2
 description: Answer one chat message about steel slag from the evidence the router prepared, citing every fact by its [S#] or [P#] label.
 variables: [question, evidence]
 
@@ -65,6 +65,9 @@ instruction: |
   STYLE
   Answer first, then the supporting detail. Short paragraphs or a short list; a small
   markdown table only when comparing several values. No preamble and no closing offer.
+  Write plain text: the chat shows markdown but not math, so never use LaTeX or $...$.
+  Write units and formulas with ordinary characters, e.g. "d50 = 7.3 μm", "20 °C",
+  "Na2SiO3", "CO2".
 
 input_template: |
   <question>

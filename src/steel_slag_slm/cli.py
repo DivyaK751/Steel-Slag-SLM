@@ -16,7 +16,7 @@ from google.adk.runners import Runner
 from google.cloud import bigquery
 
 from steel_slag_slm.agents.abstract_extractor import build_extractor_agent
-from steel_slag_slm.agents.answer_writer import unknown_citations, write_answer
+from steel_slag_slm.agents.answer_writer import TextModel, unknown_citations, write_answer
 from steel_slag_slm.agents.data_extractor import build_data_extractor_agent
 from steel_slag_slm.agents.extraction_judge import build_adjudicator_agent, build_judge_agent
 from steel_slag_slm.agents.figure_reader import build_figure_reader_agent
@@ -25,6 +25,7 @@ from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
 from steel_slag_slm.config import (
     RETRIEVAL_EVAL_PATH,
+    AnswerSettings,
     DataExtractionSettings,
     ScreeningSettings,
     Settings,
@@ -52,7 +53,6 @@ from steel_slag_slm.config import (
 from steel_slag_slm.data import parsed_index
 from steel_slag_slm.data.drive_storage import (
     build_drive_service,
-    ensure_subfolder,
     find_subfolder_id,
     list_paper_titles,
 )
@@ -87,6 +87,7 @@ from steel_slag_slm.evaluation.value_metrics import count_values
 from steel_slag_slm.exceptions import PapersNotFoundError, PromotionError
 from steel_slag_slm.llm.gateway import GatewayClient
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
+from steel_slag_slm.pipelines.assistant_setup import build_assistant
 from steel_slag_slm.pipelines.background_figure_reader import BackgroundFigureReader
 from steel_slag_slm.pipelines.build_index import run_build_index
 from steel_slag_slm.pipelines.build_slag_catalogue import run_catalogue_build
@@ -95,6 +96,7 @@ from steel_slag_slm.pipelines.describe_tables import (
     format_description_summary,
     run_table_description,
 )
+from steel_slag_slm.pipelines.drive_folders import connect_to_parsed_folder, index_folder_id
 from steel_slag_slm.pipelines.evaluate_retrieval import (
     format_retrieval_report,
     run_corpus_eval,
@@ -120,6 +122,7 @@ from steel_slag_slm.pipelines.search_index import run_search
 from steel_slag_slm.pipelines.sync_registry import run_registry_sync
 from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
+from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.rag.token_budget import load_token_budget
 from steel_slag_slm.schemas import ChunkKind, ExtractionRun
 
@@ -521,7 +524,7 @@ def describe_tables() -> None:
     gcp = load_gcp_settings()
     settings = load_table_description_settings()
     folder_name = args.parsed_folder or load_pdf_parsing_settings().output_folder_name
-    drive_service, parsed_folder_id = _connect_to_parsed_folder(folder_name)
+    drive_service, parsed_folder_id = connect_to_parsed_folder(folder_name)
     # Titles come from the PDFs' Drive descriptions, as for the search index
     titles = list_paper_titles(drive_service, load_drive_connection_settings().folder_id)
     if gcp.credentials_file:
@@ -575,7 +578,7 @@ def export_parsed() -> None:
 
     outcomes = run_export_parsed(
         settings,
-        *_connect_to_parsed_folder(settings.output_folder_name),
+        *connect_to_parsed_folder(settings.output_folder_name),
         args.out_dir,
         args.paper_ids,
         args.max_papers,
@@ -630,25 +633,6 @@ def fill_abstracts() -> None:
     print("Summary:", dict(outcomes))
 
 
-def _connect_to_parsed_folder(folder_name: str | None = None) -> tuple[Any, str]:
-    """Connect to the configured parsed Drive folder, optionally overriding its name."""
-
-    drive_settings = load_drive_connection_settings()
-    drive_service = build_drive_service(
-        drive_settings.service_account_file,
-        drive_settings.oauth_client_file,
-        drive_settings.oauth_token_file,
-    )
-    parsed_folder_id = find_subfolder_id(
-        drive_service,
-        drive_settings.folder_id,
-        folder_name if folder_name is not None else load_pdf_parsing_settings().output_folder_name,
-    )
-    if parsed_folder_id is None:
-        raise SystemExit("Configured parsed folder is missing in Drive; run parse-pdfs first")
-    return drive_service, parsed_folder_id
-
-
 def _add_parsed_folder_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--parsed-folder",
@@ -690,7 +674,7 @@ def extract_data() -> None:
 
     gcp = load_gcp_settings()
     settings = load_data_extraction_settings()
-    drive_service, parsed_folder_id = _connect_to_parsed_folder()
+    drive_service, parsed_folder_id = connect_to_parsed_folder()
     if gcp.credentials_file:
         # Set only after Drive signs in, as in fill-abstracts: Gemini uses ADC
         os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(gcp.credentials_file)
@@ -747,7 +731,7 @@ def _start_benchmark_run(
 
 def _parsed_markdown_loader() -> Callable[[str], str | None]:
     """Sign in to Drive and return a function that reads a parsed paper's Markdown."""
-    drive_service, parsed_folder_id = _connect_to_parsed_folder()
+    drive_service, parsed_folder_id = connect_to_parsed_folder()
     index = parsed_index.load_index(
         drive_service, parsed_folder_id, load_pdf_parsing_settings().index_file_name
     )
@@ -936,7 +920,7 @@ def build_index() -> None:
         parser.error("--max-papers must be greater than zero")
 
     _setup_logging()
-    drive_service, parsed_folder_id = _connect_to_parsed_folder(args.parsed_folder)
+    drive_service, parsed_folder_id = connect_to_parsed_folder(args.parsed_folder)
     unindexed = _index_parsed_folder(
         drive_service, parsed_folder_id, args.parsed_folder, args.max_papers, args.rebuild
     )
@@ -944,20 +928,6 @@ def build_index() -> None:
         raise SystemExit(
             f"{unindexed} parsed paper(s) could not be indexed; see the warnings above"
         )
-
-
-def _index_folder_id(drive_service: Any, parsed_folder_name: str | None) -> str:
-    """Return the folder holding this parsed folder's search index, creating it if needed.
-
-    It sits in the shared Drive folder (<index_folder_name>/<parsed folder name>/), which
-    everyone on the project can write to, unlike a parsed folder owned by one person.
-    """
-    name = parsed_folder_name or load_pdf_parsing_settings().output_folder_name
-    root_id = load_drive_connection_settings().folder_id
-    index_root = ensure_subfolder(
-        drive_service, root_id, load_embedding_settings().index_folder_name
-    )
-    return ensure_subfolder(drive_service, index_root, name)
 
 
 def _index_parsed_folder(
@@ -980,7 +950,7 @@ def _index_parsed_folder(
         max_papers,
         rebuild,
         titles,
-        _index_folder_id(drive_service, parsed_folder_name),
+        index_folder_id(drive_service, parsed_folder_name),
         load_token_budget(settings.reranker, settings.table_max_tokens),
     )
     print("Index summary:", dict(outcomes))
@@ -1005,11 +975,11 @@ def search_index() -> None:
     _setup_logging()
     settings = load_embedding_settings()
     kinds = cast(set[ChunkKind], set(args.kind)) if args.kind else None
-    drive_service, _ = _connect_to_parsed_folder(args.parsed_folder)
+    drive_service, _ = connect_to_parsed_folder(args.parsed_folder)
     hits = run_search(
         settings,
         drive_service,
-        _index_folder_id(drive_service, args.parsed_folder),
+        index_folder_id(drive_service, args.parsed_folder),
         Embedder(settings.model),
         CrossEncoderScorer(settings.reranker),
         args.query,
@@ -1071,9 +1041,9 @@ def evaluate_retrieval() -> None:
         )
     else:
         eval_set = load_retrieval_eval_set(args.eval_set)
-        drive_service, _ = _connect_to_parsed_folder(args.parsed_folder)
-        index_folder_id = _index_folder_id(drive_service, args.parsed_folder)
-        store = load_store(drive_service, index_folder_id, settings.model, encoder.dimension)
+        drive_service, _ = connect_to_parsed_folder(args.parsed_folder)
+        index_id = index_folder_id(drive_service, args.parsed_folder)
+        store = load_store(drive_service, index_id, settings.model, encoder.dimension)
         retriever = TwoStageRetriever(
             store, encoder, scorer, settings.query_prefix, settings.top_papers, settings.candidates
         )
@@ -1183,6 +1153,46 @@ def read_figures() -> None:
     print(f"Each reading is saved beside its source image under {args.figures_dir}")
 
 
+def ask() -> None:
+    """Read a question, run the tools it needs, print the evidence and stream the answer."""
+    parser = argparse.ArgumentParser(description=ask.__doc__)
+    parser.add_argument("question", help="the user's message, in plain language")
+    parser.add_argument(
+        "--profile", type=Path, help="JSON file with the user's slag (type, oxides, phases)"
+    )
+    parser.add_argument(
+        "--reader-model", help="gateway model name; default: llm_gateway.reader_model"
+    )
+    parser.add_argument(
+        "--answer-model", help="gateway model name; default: llm_gateway.answer_model"
+    )
+    parser.add_argument("--no-answer", action="store_true", help="stop after printing the evidence")
+    _add_parsed_folder_argument(parser)
+    args = parser.parse_args()
+
+    _setup_logging()
+    profile = (
+        SlagProfile.model_validate_json(args.profile.read_text(encoding="utf-8"))
+        if args.profile
+        else None
+    )
+    assistant = build_assistant(args.parsed_folder, args.reader_model, args.answer_model)
+    prepared = assistant.prepare(args.question, profile)
+    print("FORM\n" + prepared.form.model_dump_json(indent=2))
+    print("TOOLS: " + (", ".join(call.tool for call in prepared.plan.calls) or "none"))
+    print("\nEVIDENCE\n" + prepared.evidence)
+    if not args.no_answer:
+        print("\nANSWER")
+        _print_answer(
+            args.question,
+            prepared.evidence,
+            assistant.writer,
+            assistant.answer_prompt,
+            assistant.answer_settings,
+            args.answer_model or load_llm_gateway_settings().answer_model,
+        )
+
+
 def answer() -> None:
     """Answer a question from a saved evidence text, to compare answer models."""
     parser = argparse.ArgumentParser(description=answer.__doc__)
@@ -1203,15 +1213,30 @@ def answer() -> None:
         parser.error(f"--model must be one of: {', '.join(gateway.models)}")
     settings = load_answer_settings()
     evidence = args.evidence.read_text(encoding="utf-8")
-    pieces = []
-    for piece in write_answer(
+    _print_answer(
         args.question,
         evidence,
         GatewayClient(gateway, model),
         load_prompt(settings.prompt_name),
         settings,
-    ):
-        print(piece, end="", flush=True)
-        pieces.append(piece)
+        model,
+    )
+
+
+def _print_answer(
+    question: str,
+    evidence: str,
+    writer: TextModel,
+    prompt: PromptTemplate,
+    settings: AnswerSettings,
+    model: str,
+) -> None:
+    """Stream the answer to stdout, then list any labels it cites that the evidence lacks."""
+    pieces = []
+    for piece in write_answer(question, evidence, writer, prompt, settings):
+        if piece.is_thinking:
+            continue  # the CLI shows only the answer
+        print(piece.text, end="", flush=True)
+        pieces.append(piece.text)
     unknown = unknown_citations("".join(pieces), evidence)
     print(f"\n\n[{model}] Unknown citations: {', '.join(unknown) or 'none'}")

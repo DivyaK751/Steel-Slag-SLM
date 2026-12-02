@@ -266,7 +266,8 @@ registry:
 
 data_extraction:
   # Answers in rows, short enough for a whole paper in one call
-  prompt_name: extract_data_v9
+  # v10 also reads each table's description (describe-tables); v9 runs are its baseline
+  prompt_name: extract_data_v10
   # A paper whose answer is cut off at Gemini's output limit is asked again in two parts;
   # this prompt tells each part which sheets it covers
   part_prompt_name: extract_data_part
@@ -317,6 +318,24 @@ similar_slags:
   min_shared_phases_cross_type: 3
   # Oxides both slags must report before their distance is computed
   min_shared_oxides: 3
+
+question_routing:
+  # The reader (llm_gateway.reader_model) reads each question into a form; its output is
+  # forced to the form's JSON schema, so it can only name real columns
+  prompt_name: read_question
+  # Worked examples (prompts/<name>.yaml); the examples_k most like each message are shown
+  examples_name: read_question_examples
+  examples_k: 6
+  # Short text columns list the values the tables hold, so filters use the data's wording;
+  # columns with more values (notes, titles) are free text and listed as "(text)"
+  max_listed_values: 12
+  # The answer model reads this many paper passages, after table values and similar slags
+  search_top_k: 15
+  # Evidence beyond this length is cut, passages first, so a small answer model is not flooded
+  evidence_max_chars: 12000
+  # A values-only question whose table values come from fewer papers than this, or that has
+  # an asked-for column with no values, searches the papers too instead of answering thinly
+  min_lookup_papers: 2
 
 extraction_judge:
   # Scores benchmark runs of extract-data against the hand-extracted reference workbook
@@ -476,13 +495,23 @@ llm_gateway:
   timeout_s: 120
   reader_model: gemini-3.8-flash  # reads each question into a form
   answer_model: gemini-3.8-flash  # writes the answer from the evidence
-  # LiteLLM model name -> extra request fields it needs ({} for none)
+  # LiteLLM model name -> the chat's label and the extra request fields it needs. Models with
+  # a thinking_request get a working Thinking switch; Gemini always reasons internally
   models:
     # LiteLLM wrongly rejects temperature for these two; this lets it through to Gemini
-    gemini-3.5-flash-lite: {allowed_openai_params: [temperature]}
-    gemini-3.8-flash: {allowed_openai_params: [temperature]}
-    # Served by vLLM; without this Qwen3 reasons in a <think> block before every answer
-    qwen3-8b: {chat_template_kwargs: {enable_thinking: false}}
+    gemini-3.5-flash-lite:
+      label: Gemini 3.5 Flash Lite
+      request: {allowed_openai_params: [temperature]}
+    gemini-3.8-flash:
+      label: Gemini 3.8 Flash
+      request: {allowed_openai_params: [temperature]}
+    gemini-4-neon:
+      label: Gemini 4 Neon
+    # Served by vLLM; without enable_thinking false Qwen3 reasons before every answer
+    qwen3-8b:
+      label: Qwen3 8B
+      request: {chat_template_kwargs: {enable_thinking: false}}
+      thinking_request: {chat_template_kwargs: {enable_thinking: true}}
 
 # The answer model: writes the chat answer from the evidence (model: llm_gateway.answer_model)
 answer:

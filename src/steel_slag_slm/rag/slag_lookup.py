@@ -1,16 +1,22 @@
-"""Look up what papers measured on the similar slags, as cited evidence for the answer model."""
+"""Look up what papers measured on some slags, as cited evidence for the answer model.
 
-from collections.abc import Mapping, Sequence
+The slags are the similar slags, or every slag in the extraction tables; a narrowing step
+passed in keeps the rows a question needs before their pages and papers are read.
+"""
+
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from google.cloud import bigquery
 
 from steel_slag_slm.data.extraction_lookup import (
+    SheetCache,
     read_citations,
     read_provenance,
-    read_sheet_rows,
+    read_tables,
+    sheet_rows_sql,
 )
 from steel_slag_slm.data.extraction_tables import (
     ID_HEADERS,
@@ -25,6 +31,8 @@ from steel_slag_slm.data.slag_chemistry import parse_value_range
 
 # Sheets 03-08: what was done to each slag and how it performed
 RESULT_SHEETS = SHEET_TABLES[2:-1]
+# Sheets 02-08 are read: chemistry rows are not shown (the catalogue's are), but can filter
+LOOKUP_SHEETS = SHEET_TABLES[1:-1]
 # Already stated once per slag, so not repeated in every row's values
 _NOT_VALUES = (*ID_HEADERS, "Steel_Slag_Type")
 
@@ -80,12 +88,30 @@ class ColumnSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class LookupReads:
+    """What the lookup read from BigQuery before narrowing, so the chat can show its work."""
+
+    queries: tuple[str, ...]  # one per sheet; @source_ids holds the papers when there are any
+    is_cached: bool  # True: the rows came from the tables read once at startup, not a new query
+    paper_count: int | None  # papers the reads were limited to; None: every paper
+    rows_read: int  # rows the queries returned
+    slags_considered: int  # slags whose rows were then narrowed by the question's filters
+    rows_considered: int  # those slags' rows, before narrowing
+
+
+@dataclass(frozen=True, slots=True)
 class SlagLookup:
     """The lookup tool's answer: per-slag rows, per-column summaries, and sheets with no data."""
 
     slags: list[SlagEvidence]
     summaries: list[ColumnSummary]
     sheets_without_data: list[str]
+    reads: LookupReads | None = None  # set by lookup_slags
+
+
+def lookup_rows(lookup: SlagLookup) -> list[SheetRow]:
+    """Every sheet row of every slag in the lookup."""
+    return [row for slag in lookup.slags for rows in slag.rows_by_sheet.values() for row in rows]
 
 
 def index_locations(provenance: Sequence[Mapping[str, Any]]) -> dict[ProvenanceKey, str]:
@@ -123,17 +149,13 @@ def select_slag_rows(
     return same_experiment if entry.experiment_id and same_experiment else material_rows
 
 
-def to_sheet_row(
-    sheet_table: SheetTable, row: Mapping[str, Any], locations: Mapping[ProvenanceKey, str]
-) -> SheetRow:
-    """One table row as a sheet row: workbook headers, filled values and their locations."""
+def to_sheet_row(sheet_table: SheetTable, row: Mapping[str, Any]) -> SheetRow:
+    """One table row as a sheet row: workbook headers and filled values, no locations yet."""
     values = {
         header: str(row[to_column_name(header)]).strip()
         for header in sheet_table.headers
         if header not in _NOT_VALUES and is_filled(row.get(to_column_name(header)))
     }
-    key = (row["source_id"], row["material_id"], row.get("experiment_id"))
-    found = {header: locations.get((*key, header)) for header in values}
     return SheetRow(
         sheet=sheet_table.sheet,
         source_id=row["source_id"],
@@ -141,8 +163,47 @@ def to_sheet_row(
         experiment_id=row.get("experiment_id"),
         mix_id=row.get("mix_id"),
         values=values,
-        locations={header: where for header, where in found.items() if where},
+        locations={},
     )
+
+
+def _with_locations(row: SheetRow, locations: Mapping[ProvenanceKey, str]) -> SheetRow:
+    key = (row.source_id, row.material_id, row.experiment_id)
+    found = {header: locations.get((*key, header)) for header in row.values}
+    return replace(row, locations={header: where for header, where in found.items() if where})
+
+
+def stand_in_entry(
+    source_id: str, material_id: str, steel_slag_type: str | None
+) -> SlagCatalogueEntry:
+    """A slag with results but no chemistry row, so it is missing from the catalogue."""
+    return SlagCatalogueEntry(
+        source_id=source_id,
+        material_id=material_id,
+        experiment_id=None,  # so every row of the material is its own
+        steel_slag_type=steel_slag_type,
+        oxides={},
+        mineral_phases=(),
+        oxide_coverage_pct=0.0,
+        is_comparable=False,
+        flags=(),
+        notes=None,
+    )
+
+
+def entries_with_rows(
+    catalogue: Sequence[SlagCatalogueEntry],
+    rows_by_table: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> list[SlagCatalogueEntry]:
+    """Every catalogue slag, then a stand-in for each material the rows have that it lacks."""
+    known = {(entry.source_id, entry.material_id) for entry in catalogue}
+    types: dict[tuple[str, str], str | None] = {}
+    for sheet_table in LOOKUP_SHEETS:
+        for row in rows_by_table.get(sheet_table.table, []):
+            key = (row["source_id"], row["material_id"])
+            if key not in known and not types.get(key):
+                types[key] = row.get("steel_slag_type") or None
+    return [*catalogue, *(stand_in_entry(*key, slag_type) for key, slag_type in types.items())]
 
 
 def _summarise_column(
@@ -186,13 +247,12 @@ def summarise_columns(slags: Sequence[SlagEvidence]) -> list[ColumnSummary]:
     return [summary for summary in summaries if summary is not None]
 
 
-def build_lookup(
-    entries: Sequence[SlagCatalogueEntry],
-    rows_by_table: Mapping[str, Sequence[Mapping[str, Any]]],
+def add_sources(
+    lookup: SlagLookup,
     citations: Sequence[Mapping[str, Any]],
     provenance: Sequence[Mapping[str, Any]],
 ) -> SlagLookup:
-    """Assemble the evidence for these slags from rows already read from BigQuery."""
+    """Add each slag's paper and each value's page, table or figure, and re-summarise."""
     locations = index_locations(provenance)
     cited = {
         row["source_id"]: Citation(
@@ -204,13 +264,40 @@ def build_lookup(
         )
         for row in citations
     }
+    slags = [
+        replace(
+            slag,
+            citation=cited.get(slag.entry.source_id),
+            rows_by_sheet={
+                sheet: [_with_locations(row, locations) for row in rows]
+                for sheet, rows in slag.rows_by_sheet.items()
+            },
+        )
+        for slag in lookup.slags
+    ]
+    return replace(lookup, slags=slags, summaries=summarise_columns(slags))
+
+
+def build_lookup(
+    entries: Sequence[SlagCatalogueEntry],
+    rows_by_table: Mapping[str, Sequence[Mapping[str, Any]]],
+) -> SlagLookup:
+    """Assemble these slags' rows, already read from BigQuery, without their sources yet."""
+    # Each sheet's rows grouped by material once, so each slag scans only its own
+    by_material: dict[str, dict[tuple[str, str], list[Mapping[str, Any]]]] = {}
+    for sheet_table in LOOKUP_SHEETS:
+        groups = by_material.setdefault(sheet_table.table, {})
+        for row in rows_by_table.get(sheet_table.table, []):
+            groups.setdefault((row["source_id"], row["material_id"]), []).append(row)
     seen: set[tuple[Any, ...]] = set()  # two slags of one material would share its rows
     slags = []
     for number, entry in enumerate(entries, start=1):
         rows_by_sheet: dict[str, list[SheetRow]] = {}
-        for sheet_table in RESULT_SHEETS:
-            for row in select_slag_rows(rows_by_table.get(sheet_table.table, []), entry):
-                sheet_row = to_sheet_row(sheet_table, row, locations)
+        material = (entry.source_id, entry.material_id)
+        for sheet_table in LOOKUP_SHEETS:
+            own_rows = by_material[sheet_table.table].get(material, [])
+            for row in select_slag_rows(own_rows, entry):
+                sheet_row = to_sheet_row(sheet_table, row)
                 identity = (
                     sheet_table.table,
                     row["source_id"],
@@ -222,29 +309,62 @@ def build_lookup(
                 if sheet_row.values and identity not in seen:
                     seen.add(identity)
                     rows_by_sheet.setdefault(sheet_table.sheet, []).append(sheet_row)
-        slags.append(SlagEvidence(f"S{number}", entry, cited.get(entry.source_id), rows_by_sheet))
+        slags.append(SlagEvidence(f"S{number}", entry, None, rows_by_sheet))
+    return lookup_of(slags)
+
+
+def lookup_of(slags: list[SlagEvidence]) -> SlagLookup:
+    """These slags with their column summaries and the result sheets none of them has."""
     with_data = {sheet for slag in slags for sheet in slag.rows_by_sheet}
     missing = [table.sheet for table in RESULT_SHEETS if table.sheet not in with_data]
     return SlagLookup(slags, summarise_columns(slags), missing)
 
 
-def lookup_slags(
-    client: bigquery.Client, dataset_id: str, entries: Sequence[SlagCatalogueEntry]
-) -> SlagLookup:
-    """Read and assemble the evidence for these slags from project.dataset."""
-    source_ids = sorted({entry.source_id for entry in entries})
+def _read_sources(client: bigquery.Client, dataset_id: str, lookup: SlagLookup) -> SlagLookup:
+    source_ids = sorted({slag.entry.source_id for slag in lookup.slags})
     if not source_ids:
-        return SlagLookup([], [], [table.sheet for table in RESULT_SHEETS])
-    # The 8 reads are independent, so run them together: about the time of the slowest one
-    with ThreadPoolExecutor(max_workers=len(RESULT_SHEETS) + 2) as pool:
-        sheet_reads = {
-            table.table: pool.submit(read_sheet_rows, client, dataset_id, table.table, source_ids)
-            for table in RESULT_SHEETS
-        }
+        return lookup
+    with ThreadPoolExecutor(max_workers=2) as pool:
         citations = pool.submit(read_citations, client, dataset_id, source_ids)
         provenance = pool.submit(read_provenance, client, dataset_id, source_ids)
-        rows_by_table = {table: read.result() for table, read in sheet_reads.items()}
-        return build_lookup(entries, rows_by_table, citations.result(), provenance.result())
+        return add_sources(lookup, citations.result(), provenance.result())
+
+
+def lookup_slags(
+    client: bigquery.Client,
+    dataset_id: str,
+    entries: Sequence[SlagCatalogueEntry] | None,
+    catalogue: Sequence[SlagCatalogueEntry],
+    narrow: Callable[[SlagLookup], SlagLookup],
+    cache: SheetCache | None = None,
+) -> SlagLookup:
+    """Read these slags' rows from project.dataset, narrow them, then add their sources.
+
+    With entries None, every slag in the tables is read: the catalogue's, plus stand-ins for
+    materials with results but no chemistry. Sources are read only for the papers left.
+    cache, if given, holds the sheets (LOOKUP_SHEETS) already read, so no sheet is queried.
+    """
+    if entries is not None and not entries:
+        return lookup_of([])
+    source_ids = None if entries is None else sorted({entry.source_id for entry in entries})
+    if cache is not None:
+        rows_by_table = cache.rows(source_ids)
+        queries = cache.queries
+    else:
+        tables = [table.table for table in LOOKUP_SHEETS]
+        rows_by_table = read_tables(client, dataset_id, tables, source_ids)
+        queries = tuple(sheet_rows_sql(dataset_id, t, source_ids is not None) for t in tables)
+    chosen = entries_with_rows(catalogue, rows_by_table) if entries is None else entries
+    considered = build_lookup(chosen, rows_by_table)
+    reads = LookupReads(
+        queries=queries,
+        is_cached=cache is not None,
+        paper_count=None if source_ids is None else len(source_ids),
+        rows_read=sum(len(rows) for rows in rows_by_table.values()),
+        slags_considered=len(considered.slags),
+        rows_considered=len(lookup_rows(considered)),
+    )
+    return replace(_read_sources(client, dataset_id, narrow(considered)), reads=reads)
 
 
 def _cite(citation: Citation | None, source_id: str) -> str:
@@ -279,7 +399,7 @@ def render_evidence(lookup: SlagLookup) -> str:
         oxides = ", ".join(
             f"{OXIDE_LABELS[column]} {value:g}%" for column, value in slag.entry.oxides.items()
         )
-        lines.append(f"- [{slag.label}] {oxides}")
+        lines.append(f"- [{slag.label}] {oxides or 'No chemistry reported'}")
         if slag.entry.mineral_phases:
             lines.append(f"  Phases: {', '.join(slag.entry.mineral_phases)}")
         if slag.entry.flags:
