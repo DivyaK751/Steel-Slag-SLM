@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 
 import { streamChat } from '../api/chatStream'
-import type { ChatEvent, Citation, ModelChoice } from '../api/types'
+import type { ChatEvent, Citation, ModelChoice, ProcessTrace } from '../api/types'
 
 export interface ChatMessage {
   id: string
@@ -10,6 +10,7 @@ export interface ChatMessage {
   thinking: string // the writer's reasoning, when thinking is on; never cited
   modelLabel?: string // the writer that answered, kept so the label survives a new pick
   citations: Citation[]
+  process?: ProcessTrace // how the question was read and which tools ran
   isError: boolean
   isDone: boolean // the stream ended ("done" or "error"), so its citations are final
 }
@@ -30,6 +31,8 @@ export function applyEvent(message: ChatMessage, event: ChatEvent): ChatMessage 
       return { ...message, thinking: message.thinking + event.text }
     case 'token':
       return { ...message, text: message.text + event.text }
+    case 'process':
+      return event.process ? { ...message, process: event.process } : message
     case 'citations':
       return { ...message, citations: event.citations }
     case 'done':
@@ -44,10 +47,11 @@ export function applyEvent(message: ChatMessage, event: ChatEvent): ChatMessage 
   }
 }
 
-/** One chat with the backend: its messages, the current status step, and send/new chat. */
-export function useChat() {
-  const [sessionId, setSessionId] = useState(() => crypto.randomUUID())
-  const [messages, setMessages] = useState<ChatMessage[]>([])
+/** One chat with the backend: its messages, the current status step, and send/new chat.
+ * initial, if given, continues a saved chat in its own session. */
+export function useChat(initial: { sessionId: string; messages: ChatMessage[] } | null = null) {
+  const [sessionId, setSessionId] = useState(() => initial?.sessionId ?? crypto.randomUUID())
+  const [messages, setMessages] = useState<ChatMessage[]>(() => initial?.messages ?? [])
   const [status, setStatus] = useState<string | null>(null)
   const [isStreaming, setIsStreaming] = useState(false)
   const controller = useRef<AbortController | null>(null)
@@ -83,11 +87,11 @@ export function useChat() {
     }
   }
 
-  /** Stop any answer in progress and start a fresh session showing these messages. */
-  function openChat(initialMessages: ChatMessage[]) {
+  /** Stop any answer in progress and show these messages, in sessionId or a fresh session. */
+  function openChat(initialMessages: ChatMessage[], chatSessionId: string = crypto.randomUUID()) {
     controller.current?.abort()
     controller.current = null
-    setSessionId(crypto.randomUUID())
+    setSessionId(chatSessionId)
     setMessages(initialMessages)
     setStatus(null)
     setIsStreaming(false)

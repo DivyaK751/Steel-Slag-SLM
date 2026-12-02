@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
 import { CITATION_HREF_PREFIX, linkCitations } from '../citations/linkCitations'
 import type { ChatMessage } from '../hooks/useChat'
 import { CitationChip } from './CitationChip'
+import { ProcessPanel } from './ProcessPanel'
 import { SourcePills } from './SourcePills'
 
 // remark-gfm renders the small tables the answer prompt asks for when comparing values
@@ -46,16 +48,43 @@ export function Message({ message }: { message: ChatMessage }) {
       </div>
     )
   }
+  return <AssistantMessage message={message} />
+}
+
+/** The answer, and once the tools have run, a Process tab showing how it was found. */
+function AssistantMessage({ message }: { message: ChatMessage }) {
+  const [tab, setTab] = useState<'answer' | 'process'>('answer')
+  // The Process tab appears once the answer is finished; until then the status line shows the step
+  const hasProcess = message.isDone && message.process
+  const showProcess = tab === 'process' && hasProcess
   return (
     <div className={message.isError ? 'message message--assistant message--error' : 'message message--assistant'}>
-      <span className="message-author">{message.modelLabel ?? 'Assistant'}</span>
-      {message.thinking.trim() && (
-        <ThinkingBlock thinking={message.thinking.trim()} isAnswering={message.text !== '' || message.isDone} />
+      <div className="message-head">
+        <span className="message-author">{message.modelLabel ?? 'Assistant'}</span>
+        {hasProcess && (
+          <div className="tabs answer-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected={tab === 'answer'} onClick={() => setTab('answer')}>
+              Answer
+            </button>
+            <button type="button" role="tab" aria-selected={tab === 'process'} onClick={() => setTab('process')}>
+              Process
+            </button>
+          </div>
+        )}
+      </div>
+      {showProcess ? (
+        <ProcessPanel process={message.process!} isStopped={message.isDone} />
+      ) : (
+        <>
+          {message.thinking.trim() && (
+            <ThinkingBlock thinking={message.thinking.trim()} isAnswering={message.text !== '' || message.isDone} />
+          )}
+          <Markdown remarkPlugins={MARKDOWN_PLUGINS} components={answerComponents(message)}>
+            {linkCitations(message.text)}
+          </Markdown>
+          {message.isDone && <SourcePills citations={message.citations} />}
+        </>
       )}
-      <Markdown remarkPlugins={MARKDOWN_PLUGINS} components={answerComponents(message)}>
-        {linkCitations(message.text)}
-      </Markdown>
-      {message.isDone && <SourcePills citations={message.citations} />}
     </div>
   )
 }

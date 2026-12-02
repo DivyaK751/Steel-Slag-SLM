@@ -11,12 +11,91 @@ export interface Citation {
   pages: number[]
 }
 
-export type ChatEventType = 'status' | 'thinking' | 'token' | 'citations' | 'done' | 'error'
+export type ChatEventType = 'status' | 'process' | 'thinking' | 'token' | 'citations' | 'done' | 'error'
 
 export interface ChatEvent {
   type: ChatEventType
   text: string
   citations: Citation[]
+  process?: ProcessTrace | null // only on a "process" event
+}
+
+// Mirrors ProcessTrace in schemas.py: how one message was read, routed and looked up
+export interface ReadTrace {
+  seconds: number
+  is_read: boolean // false: no valid form came back, so the message was searched as typed
+  message_type: string
+  values_only: boolean
+  properties: string[] // "<sheet>.<column>"
+  filters: string[] // e.g. "concrete_performance.scm_replacement_pct = 20"
+  chemistry: Record<string, number>
+  about_my_slag: boolean
+  missing_fields: string[]
+  search_query: string
+}
+
+export type ToolName = 'similar_slags' | 'lookup' | 'paper_search'
+
+export interface SimilarMatchTrace {
+  label: string
+  paper_id: string
+  material_id: string
+  steel_slag_type: string | null
+  distance: number | null
+  shared_phases: string[]
+  match: string
+}
+
+export interface ColumnTrace {
+  sheet: string
+  column: string
+  unit: string
+  low: number
+  high: number
+  values: number
+  studies: number
+  role: 'asked' | 'filter' | 'other' // asked for by the question, filtered on, or context only
+}
+
+export interface PassageTrace {
+  label: string
+  paper_id: string
+  title: string
+  section: string
+  kind: string
+  pages: number[]
+  score: number
+  preview: string
+  is_in_evidence: boolean
+}
+
+export interface ProcessTrace {
+  read: ReadTrace
+  planned: ToolName[] // the tools the router chose; a fallback search adds one
+  tools: { tool: ToolName; seconds: number }[] // finished so far, in the order they ran
+  running: ToolName | null // the tool running now
+  is_done: boolean // false while tools are still running
+  notes: string[]
+  similar: {
+    steel_slag_type: string
+    oxide_coverage_pct: number
+    flags: string[]
+    matches: SimilarMatchTrace[]
+  } | null
+  lookup: {
+    queries: string[]
+    paper_count: number | null // papers the queries were limited to; null: every paper
+    rows_read: number
+    slags_considered: number
+    rows_considered: number
+    slags_kept: number
+    rows_kept: number
+    papers_kept: number
+    columns: ColumnTrace[]
+    sheets_without_data: string[]
+  } | null
+  search: { query: string; passages: PassageTrace[] } | null
+  evidence_chars: number
 }
 
 export interface SlagProfile {
