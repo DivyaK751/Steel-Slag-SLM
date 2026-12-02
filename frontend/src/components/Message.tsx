@@ -17,6 +17,12 @@ const MARKDOWN_PLUGINS = [remarkGfm]
 function answerComponents(message: ChatMessage): Components {
   const citations = new Map(message.citations.map((citation) => [citation.label, citation]))
   return {
+    // A wide table scrolls sideways on its own, so the answer around it never does
+    table: ({ children }) => (
+      <div className="answer-table">
+        <table>{children}</table>
+      </div>
+    ),
     a: ({ href, children }) => {
       if (href?.startsWith(CITATION_HREF_PREFIX)) {
         const label = href.slice(CITATION_HREF_PREFIX.length)

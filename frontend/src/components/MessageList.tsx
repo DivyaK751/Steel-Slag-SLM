@@ -19,20 +19,24 @@ export function MessageList({ messages, status, onFollowUp }: MessageListProps) 
   }, [messages, status])
 
   return (
+    // The list spans the chat's full width, so its scrollbar sits at the window's edge;
+    // the messages sit in a centred column inside it
     <div className="message-list">
-      {messages
-        // The answer appears once its first reasoning or answer text arrives
-        .filter((message) => message.text || message.thinking.trim())
-        .map((message) => (
-          <Message
-            key={message.id}
-            message={message}
-            // Suggestions are about the latest answer only; older ones would be out of date
-            onFollowUp={message.id === messages.at(-1)?.id ? onFollowUp : undefined}
-          />
-        ))}
-      {status && <StatusLine text={status} />}
-      <div ref={end} />
+      <div className="message-column">
+        {messages
+          // The answer appears once its first reasoning or answer text arrives
+          .filter((message) => message.text || message.thinking.trim())
+          .map((message) => (
+            <Message
+              key={message.id}
+              message={message}
+              // Suggestions are about the latest answer only; older ones would be out of date
+              onFollowUp={message.id === messages.at(-1)?.id ? onFollowUp : undefined}
+            />
+          ))}
+        {status && <StatusLine text={status} />}
+        <div ref={end} />
+      </div>
     </div>
   )
 }
