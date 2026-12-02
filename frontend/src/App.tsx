@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
 import { Composer } from './components/Composer'
 import { KnowledgeSources } from './components/KnowledgeSources'
@@ -6,6 +6,7 @@ import { MessageList } from './components/MessageList'
 import { Sidebar, type ChatSummary } from './components/Sidebar'
 import { SlagProfilePage } from './components/SlagProfilePage'
 import { WelcomeScreen } from './components/WelcomeScreen'
+import { loadSavedChat, saveChat } from './hooks/savedChat'
 import { conversationFrom, useChat } from './hooks/useChat'
 import { useModels } from './hooks/useModels'
 import { useProfile } from './hooks/useProfile'
@@ -16,12 +17,20 @@ const NEW_CHAT_TITLE = 'New research chat'
 const INDEXED_SUMMARY = `${RESEARCH_PAPERS.length} papers · ${BIGQUERY_TABLES.length} tables indexed`
 
 export default function App() {
-  const { sessionId, messages, status, isStreaming, send, newChat, openChat } = useChat()
+  const [saved] = useState(loadSavedChat) // the chat from before a reload, if any
+  const { sessionId, messages, status, isStreaming, send, newChat, openChat } = useChat(saved)
   const { profile, syncError, save } = useProfile(sessionId)
   const models = useModels()
   const [page, setPage] = useState<'chat' | 'sources' | 'profile'>('chat')
   const [activeChatId, setActiveChatId] = useState(LIVE_CHAT_ID)
-  const [liveTitle, setLiveTitle] = useState<string | null>(null)
+  const [liveTitle, setLiveTitle] = useState<string | null>(saved?.title ?? null)
+  // The live chat while a sample chat is open, so going back to it restores it
+  const [parkedLive, setParkedLive] = useState<{ sessionId: string; messages: typeof messages } | null>(null)
+
+  useEffect(() => {
+    // Keep the live chat for the next reload; sample chats are never saved
+    if (activeChatId === LIVE_CHAT_ID) saveChat({ sessionId, title: liveTitle, messages })
+  }, [activeChatId, sessionId, liveTitle, messages])
 
   const activeSample = SAMPLE_CHATS.find((chat) => chat.id === activeChatId)
   const chatTitle = activeSample?.title ?? liveTitle ?? NEW_CHAT_TITLE
@@ -30,6 +39,7 @@ export default function App() {
   function startNewChat() {
     newChat()
     setLiveTitle(null)
+    setParkedLive(null)
     setActiveChatId(LIVE_CHAT_ID)
     setPage('chat')
   }
@@ -38,7 +48,14 @@ export default function App() {
     setPage('chat')
     if (id === activeChatId) return
     const sample = SAMPLE_CHATS.find((chat) => chat.id === id)
-    if (!sample) return startNewChat()
+    if (!sample) {
+      if (!parkedLive) return startNewChat()
+      openChat(parkedLive.messages, parkedLive.sessionId)
+      setParkedLive(null)
+      setActiveChatId(LIVE_CHAT_ID)
+      return
+    }
+    if (activeChatId === LIVE_CHAT_ID && messages.length > 0) setParkedLive({ sessionId, messages })
     openChat(conversationFrom(sample.question, sample.answer, sample.citations))
     setActiveChatId(id)
   }
