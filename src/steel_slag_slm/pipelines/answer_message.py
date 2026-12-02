@@ -1,6 +1,7 @@
 """Answer one chat message as a stream of events (contract: docs/adr/005-chat-interface.md).
 
 message -> reader form -> tools -> cited evidence -> streamed answer -> citations.
+"process" events show the form, then each tool as it runs and its results, before the answer.
 """
 
 import logging
@@ -11,14 +12,21 @@ from steel_slag_slm.agents.answer_citations import build_citations
 from steel_slag_slm.agents.answer_writer import unknown_citations, write_answer
 from steel_slag_slm.agents.question_form import QuestionForm
 from steel_slag_slm.pipelines.assistant_setup import Assistant, ModelChoice
+from steel_slag_slm.pipelines.process_trace import build_trace
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.schemas import ChatEvent
 
 logger = logging.getLogger(__name__)
 
 BLANK_MESSAGE = "Please type a question about steel slag."
-SEARCHING = "Reading your question and searching the papers and tables…"
+SEARCHING = "Reading the question…"
+ROUTING = "Routing to tools…"
 WRITING = "Writing the answer…"
+RUNNING = {
+    "similar_slags": "Identifying similar slags…",
+    "lookup": "Looking up values in the extraction tables…",
+    "paper_search": "Searching the research papers…",
+}
 
 
 @dataclass(slots=True)  # mutable: the backend sets the profile, each question sets previous
@@ -47,7 +55,12 @@ def answer_message(
     if choice:
         assistant = assistant.with_models(choice)
     yield ChatEvent(type="status", text=SEARCHING)
-    prepared = assistant.prepare(message, session.profile, session.previous)
+    for prepared in assistant.prepare_steps(message, session.profile, session.previous):
+        yield ChatEvent(type="process", process=build_trace(prepared))
+        if prepared.running:
+            yield ChatEvent(type="status", text=RUNNING[prepared.running])
+        elif not prepared.evidence and prepared.plan.calls:  # read, no tool started yet
+            yield ChatEvent(type="status", text=ROUTING)
     if prepared.form.message_type == "question":  # small talk keeps the earlier question
         session.previous = prepared.form
     if not prepared.plan.reply_only:

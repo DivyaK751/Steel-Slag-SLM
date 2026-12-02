@@ -565,7 +565,7 @@ class ExtractionRun:
     paper_ids: tuple[str, ...]
 
 
-ChatEventType = Literal["status", "thinking", "token", "citations", "done", "error"]
+ChatEventType = Literal["status", "process", "thinking", "token", "citations", "done", "error"]
 
 
 class Citation(BaseModel):
@@ -580,6 +580,117 @@ class Citation(BaseModel):
     pages: list[int] = Field(default_factory=list)
 
 
+class ReadTrace(BaseModel):
+    """How the reader read the message into a form."""
+
+    seconds: float
+    is_read: bool  # False: no valid form came back, so the message was searched as typed
+    message_type: str
+    values_only: bool
+    properties: list[str]  # columns asked for, as "<sheet>.<column>"
+    filters: list[str]  # e.g. "concrete_performance.scm_replacement_pct = 20"
+    chemistry: dict[str, float]  # oxide wt% typed in the message
+    about_my_slag: bool
+    missing_fields: list[str]
+    search_query: str
+
+
+class ToolStep(BaseModel):
+    """One tool the router ran, in order."""
+
+    tool: str  # "similar_slags", "lookup" or "paper_search"
+    seconds: float
+
+
+class SimilarMatchTrace(BaseModel):
+    """One catalogue slag matched to the user's slag."""
+
+    label: str  # S1, S2, ... as the evidence names it
+    paper_id: str
+    material_id: str
+    steel_slag_type: str | None
+    distance: float | None  # scaled oxide distance; smaller is closer
+    shared_phases: list[str]
+    match: str  # e.g. "same type, oxides within typical ranges"
+
+
+class SimilarTrace(BaseModel):
+    """The similar-slag search: the slag it matched and what it found."""
+
+    steel_slag_type: str
+    oxide_coverage_pct: float
+    flags: list[str]
+    matches: list[SimilarMatchTrace]
+
+
+# "asked": the question asks for the column; "filter": a filter is on it; "other": context only
+ColumnRole = Literal["asked", "filter", "other"]
+
+
+class ColumnTrace(BaseModel):
+    """One numeric column the lookup returned, summarised across its slags."""
+
+    sheet: str
+    column: str
+    unit: str
+    low: float
+    high: float
+    values: int
+    studies: int
+    role: ColumnRole = "other"
+
+
+class LookupTrace(BaseModel):
+    """The table lookup: the queries run, then how the question's filters narrowed the rows."""
+
+    queries: list[str]
+    paper_count: int | None  # papers the queries were limited to; None: every paper
+    rows_read: int
+    slags_considered: int
+    rows_considered: int
+    slags_kept: int
+    rows_kept: int
+    papers_kept: int
+    columns: list[ColumnTrace]
+    sheets_without_data: list[str]
+
+
+class PassageTrace(BaseModel):
+    """One paper passage the search returned."""
+
+    label: str  # P1, P2, ... as the evidence names it
+    paper_id: str
+    title: str
+    section: str
+    kind: str  # text, table or figure
+    pages: list[int]
+    score: float  # the reranker's score; higher is closer
+    preview: str  # the passage's opening words
+    is_in_evidence: bool  # False: cut to keep the evidence within its length limit
+
+
+class SearchTrace(BaseModel):
+    """The paper search: the query it ran and the passages it returned."""
+
+    query: str
+    passages: list[PassageTrace]
+
+
+class ProcessTrace(BaseModel):
+    """What happened between the message and the answer, for the chat's Process tab."""
+
+    read: ReadTrace
+    planned: list[str]  # the tools the router chose, in order; a fallback search adds one
+    tools: list[ToolStep]  # the tools finished so far, in the order they ran
+    running: str | None = None  # the tool running now; None once the evidence is ready
+    is_done: bool = True  # False while tools are still running
+    notes: list[str]  # what the answer model was told to keep in mind, e.g. a fallback search
+    similar: SimilarTrace | None = None
+    lookup: LookupTrace | None = None
+    search: SearchTrace | None = None
+    evidence_chars: int  # length of the evidence text the answer model read
+
+
 class ChatEvent(BaseModel):
     """One event the chat streams while an answer is written (order: docs/adr/005)."""
 
@@ -587,3 +698,4 @@ class ChatEvent(BaseModel):
     # The status step, the next piece of reasoning or of the answer, or the error message
     text: str = ""
     citations: list[Citation] = Field(default_factory=list)  # only on a "citations" event
+    process: ProcessTrace | None = None  # only on a "process" event
