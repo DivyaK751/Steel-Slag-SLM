@@ -10,7 +10,7 @@ from steel_slag_slm.config import GatewayModel, LlmGatewaySettings
 from steel_slag_slm.data.slag_catalogue import OXIDE_LABELS
 from steel_slag_slm.pipelines.answer_message import BLANK_MESSAGE, ChatSession
 from steel_slag_slm.pipelines.assistant_setup import ModelChoice
-from steel_slag_slm.schemas import ChatEvent, Citation
+from steel_slag_slm.schemas import ChatEvent, Citation, KnowledgeStats
 
 GATEWAY = LlmGatewaySettings(
     base_url="http://gateway.test/v1",
@@ -41,12 +41,24 @@ def fake_answer(message: str, session: ChatSession, choice: ModelChoice) -> Iter
     yield ChatEvent(type="done")
 
 
+STATS = KnowledgeStats(papers=963, passages=81234, tables=7)
+
+
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     CHOICES.clear()
-    app = create_app(answer=fake_answer, gateway=GATEWAY)
+    app = create_app(answer=fake_answer, gateway=GATEWAY, stats=STATS)
     with TestClient(app) as test_client:  # "with" runs startup
         yield test_client
+
+
+def test_stats_report_the_papers_and_tables_searched(client: TestClient):
+    assert client.get("/stats").json() == {"papers": 963, "passages": 81234, "tables": 7}
+
+
+def test_stats_are_missing_when_the_assistant_has_none():
+    with TestClient(create_app(answer=fake_answer, gateway=GATEWAY)) as bare:
+        assert bare.get("/stats").status_code == 404
 
 
 def _chat(

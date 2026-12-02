@@ -59,6 +59,7 @@ contract before either is written.
   |---|---|---|
   | `GET /health` | – | `{"status": "ok"}` |
   | `GET /profile/options` | – | `{"slag_types": [...], "oxides": [{"column", "label"}]}` for the profile form |
+  | `GET /stats` | – | `{"papers", "passages", "tables"}`: the indexed papers and passages and the extraction tables read, for the chat header (added 2026-12-02) |
   | `GET /models` | – | `{"models": [{"id", "label", "supports_thinking"}], "reader_default", "answer_default"}` for the pickers |
   | `PUT /session/{session_id}/profile` | a `SlagProfile` | `204`; `422` if it is invalid |
   | `POST /chat` | `{"session_id", "message", "reader_model"?, "answer_model"?, "thinking"?}` | the event stream above; `422` for a model `/models` doesn't list |

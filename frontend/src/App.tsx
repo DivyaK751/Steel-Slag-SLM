@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react'
 
+import { fetchStats, statsLabel } from './api/stats'
+import type { KnowledgeStats } from './api/types'
+
 import { Composer } from './components/Composer'
 import { KnowledgeSources } from './components/KnowledgeSources'
 import { MessageList } from './components/MessageList'
@@ -10,17 +13,30 @@ import { loadSavedChat, saveChat } from './hooks/savedChat'
 import { conversationFrom, useChat } from './hooks/useChat'
 import { useModels } from './hooks/useModels'
 import { useProfile } from './hooks/useProfile'
-import { BIGQUERY_TABLES, RESEARCH_PAPERS, SAMPLE_CHATS } from './placeholder/sampleData'
+import { SAMPLE_CHATS } from './placeholder/sampleData'
 
 const LIVE_CHAT_ID = 'live' // the chat being typed in now; the rest of the list is sample history
 const NEW_CHAT_TITLE = 'New research chat'
-const INDEXED_SUMMARY = `${RESEARCH_PAPERS.length} papers · ${BIGQUERY_TABLES.length} tables indexed`
 
 export default function App() {
   const [saved] = useState(loadSavedChat) // the chat from before a reload, if any
   const { sessionId, messages, status, isStreaming, send, newChat, openChat } = useChat(saved)
   const { profile, syncError, save } = useProfile(sessionId)
   const models = useModels()
+  const isApiUp = models.models.length > 0
+  const [stats, setStats] = useState<KnowledgeStats | null>(null)
+
+  useEffect(() => {
+    // Asked once the API answers (the models have loaded), so it never hits a starting server
+    if (!isApiUp) return
+    let isActive = true
+    fetchStats()
+      .then((loaded) => isActive && setStats(loaded))
+      .catch(() => isActive && setStats(null)) // the count is a nicety: leave it out on failure
+    return () => {
+      isActive = false
+    }
+  }, [isApiUp])
   const [page, setPage] = useState<'chat' | 'sources' | 'profile'>('chat')
   const [activeChatId, setActiveChatId] = useState(LIVE_CHAT_ID)
   const [liveTitle, setLiveTitle] = useState<string | null>(saved?.title ?? null)
@@ -83,7 +99,11 @@ export default function App() {
         <main className="chat">
           <header className="chat-header">
             <h1>{chatTitle}</h1>
-            <span className="indexed-pill">{INDEXED_SUMMARY}</span>
+            {stats && (
+              <span className="indexed-pill" title={`${stats.passages.toLocaleString('en-US')} passages`}>
+                {statsLabel(stats)}
+              </span>
+            )}
           </header>
           {syncError && <p className="form-error banner">{syncError}</p>}
           {models.loadError && <p className="form-error banner">{models.loadError}</p>}

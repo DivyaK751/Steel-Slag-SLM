@@ -19,7 +19,7 @@ from steel_slag_slm.data.slag_catalogue import OXIDE_LABELS
 from steel_slag_slm.pipelines.answer_message import ChatSession, answer_message
 from steel_slag_slm.pipelines.assistant_setup import ModelChoice, build_assistant
 from steel_slag_slm.rag.similar_slags import SlagProfile
-from steel_slag_slm.schemas import ChatEvent, SteelSlagType
+from steel_slag_slm.schemas import ChatEvent, KnowledgeStats, SteelSlagType
 
 logger = logging.getLogger(__name__)
 
@@ -106,21 +106,26 @@ def stream_answer(
 
 
 def create_app(
-    answer: AnswerFn | None = None, gateway: LlmGatewaySettings | None = None
+    answer: AnswerFn | None = None,
+    gateway: LlmGatewaySettings | None = None,
+    stats: KnowledgeStats | None = None,
 ) -> FastAPI:
     """Build the API. Without an answer function (tests pass a fake), the real assistant is
     built at startup: the search index, models and BigQuery tools, once for every chat.
-    Without gateway settings, they are read from base.yaml and .env."""
+    Without gateway settings, they are read from base.yaml and .env. stats is what GET /stats
+    reports; the real assistant counts its own."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.sessions = SessionStore()
         app.state.gateway = gateway or load_llm_gateway_settings()
+        app.state.stats = stats
         if answer:
             app.state.answer = answer
         else:
             # Slow (about a minute): loads the index from Drive and the embedding models
             assistant = build_assistant()
+            app.state.stats = assistant.stats
             app.state.answer = lambda message, session, choice: answer_message(
                 message, session, assistant, choice
             )
@@ -149,6 +154,13 @@ def create_app(
             reader_default=gateway.reader_model,
             answer_default=gateway.answer_model,
         )
+
+    @app.get("/stats")
+    def knowledge_stats(request: Request) -> KnowledgeStats:
+        stats: KnowledgeStats | None = request.app.state.stats
+        if stats is None:
+            raise HTTPException(404, "No counts: the assistant was built without its index.")
+        return stats
 
     @app.put("/session/{session_id}/profile", status_code=204)
     def put_profile(session_id: UUID, profile: SlagProfile, request: Request) -> Response:

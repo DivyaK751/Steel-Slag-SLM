@@ -692,6 +692,14 @@ class ProcessTrace(BaseModel):
     evidence_chars: int  # length of the evidence text the answer model read
 
 
+class KnowledgeStats(BaseModel):
+    """What the assistant searches, for the count the chat shows in its header."""
+
+    papers: int  # papers in the search index
+    passages: int  # chunks in the search index: text, tables and figures
+    tables: int  # extraction tables the lookup reads
+
+
 class ChatEvent(BaseModel):
     """One event the chat streams while an answer is written (order: docs/adr/005)."""
 

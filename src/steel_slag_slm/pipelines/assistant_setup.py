@@ -35,7 +35,8 @@ from steel_slag_slm.pipelines.prepare_evidence import (
 from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
 from steel_slag_slm.rag.similar_slags import SlagProfile
-from steel_slag_slm.schemas import PaperCitation
+from steel_slag_slm.rag.slag_lookup import LOOKUP_SHEETS
+from steel_slag_slm.schemas import KnowledgeStats, PaperCitation
 
 # Builds the client for one gateway model, with thinking on or off
 ModelConnector = Callable[[str, bool], GatewayClient]
@@ -65,6 +66,7 @@ class Assistant:
     answer_settings: AnswerSettings
     paper_citations: PaperCitations  # title, authors, year and DOI of papers, by OpenAlex id
     connect_model: ModelConnector
+    stats: KnowledgeStats | None = None  # the papers and tables searched, for the chat header
 
     def with_models(self, choice: ModelChoice) -> "Assistant":
         """This assistant reading and writing with the chosen models; the rest is shared."""
@@ -170,4 +172,9 @@ def build_assistant(
         answer_settings=answer_settings,
         paper_citations=paper_citations,
         connect_model=connect_model,
+        stats=KnowledgeStats(
+            papers=len({chunk.paper_id for chunk in store.chunks}),
+            passages=store.size,
+            tables=len(LOOKUP_SHEETS),
+        ),
     )

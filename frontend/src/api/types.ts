@@ -112,6 +112,13 @@ export interface ProfileOptions {
   oxides: { column: string; label: string }[]
 }
 
+// GET /stats: what the assistant searches, for the chat header
+export interface KnowledgeStats {
+  papers: number
+  passages: number
+  tables: number
+}
+
 // GET /models: what the Reader and Writer pickers offer
 export interface ModelInfo {
   id: string // the gateway's name, sent back in the chat request
