@@ -86,6 +86,7 @@ export default function App() {
           </header>
           {syncError && <p className="form-error banner">{syncError}</p>}
           {models.loadError && <p className="form-error banner">{models.loadError}</p>}
+          {models.isStarting && <p className="status-line banner">Starting the assistant… this takes about a minute.</p>}
           <div className="chat-body">
             {messages.length === 0 ? (
               <WelcomeScreen onPick={sendMessage} />
