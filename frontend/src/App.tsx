@@ -24,6 +24,7 @@ export default function App() {
   const [page, setPage] = useState<'chat' | 'sources' | 'profile'>('chat')
   const [activeChatId, setActiveChatId] = useState(LIVE_CHAT_ID)
   const [liveTitle, setLiveTitle] = useState<string | null>(saved?.title ?? null)
+  const [draft, setDraft] = useState<{ text: string; id: number } | null>(null) // a clicked suggestion
   // The live chat while a sample chat is open, so going back to it restores it
   const [parkedLive, setParkedLive] = useState<{ sessionId: string; messages: typeof messages } | null>(null)
 
@@ -91,7 +92,11 @@ export default function App() {
             {messages.length === 0 ? (
               <WelcomeScreen onPick={sendMessage} />
             ) : (
-              <MessageList messages={messages} status={status} />
+              <MessageList
+                messages={messages}
+                status={status}
+                onFollowUp={(text) => setDraft({ text, id: Date.now() })}
+              />
             )}
             <Composer
               isDisabled={isStreaming}
@@ -104,6 +109,7 @@ export default function App() {
               onWriterChange={models.setWriterId}
               onThinkingChange={models.setIsThinking}
               onSend={sendMessage}
+              draft={draft}
             />
             <p className="disclaimer">Answers cite indexed sources. Check figures before publishing.</p>
           </div>

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import Markdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 
+import { followUpFor, missingDetail } from '../answer/clarify'
+import { splitConfidence, type AnswerParts } from '../answer/confidence'
 import { CITATION_HREF_PREFIX, linkCitations } from '../citations/linkCitations'
 import type { ChatMessage } from '../hooks/useChat'
 import { CitationChip } from './CitationChip'
@@ -39,8 +41,39 @@ function ThinkingBlock({ thinking, isAnswering }: { thinking: string; isAnswerin
   )
 }
 
+const CONFIDENCE_LABELS = { high: 'High confidence', medium: 'Medium confidence', low: 'Low confidence' }
+
+/** The answer's confidence as a coloured badge; its reason shows on hover or focus. */
+function ConfidenceBadge({ confidence }: { confidence: NonNullable<AnswerParts['confidence']> }) {
+  return (
+    <span className={`confidence confidence--${confidence.level}`} tabIndex={0} title={confidence.reason}>
+      {CONFIDENCE_LABELS[confidence.level]}
+      {confidence.reason && <span className="confidence-reason" role="tooltip">{confidence.reason}</span>}
+    </span>
+  )
+}
+
+/** Details the question left out, as suggestions that start a follow-up in the message box. */
+function FollowUps({ fields, onFollowUp }: { fields: string[]; onFollowUp: (text: string) => void }) {
+  return (
+    <div className="follow-ups">
+      <span className="muted">Sharpen the answer:</span>
+      {fields.map((field) => (
+        <button key={field} type="button" className="follow-up" onClick={() => onFollowUp(followUpFor(field))}>
+          + Add {missingDetail(field)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+interface MessageProps {
+  message: ChatMessage
+  onFollowUp?: (text: string) => void // given for the latest answer only
+}
+
 /** One chat message: the user's text as typed, the assistant's answer as markdown with its sources. */
-export function Message({ message }: { message: ChatMessage }) {
+export function Message({ message, onFollowUp }: MessageProps) {
   if (message.role === 'user') {
     return (
       <div className="message message--user">
@@ -48,15 +81,17 @@ export function Message({ message }: { message: ChatMessage }) {
       </div>
     )
   }
-  return <AssistantMessage message={message} />
+  return <AssistantMessage message={message} onFollowUp={onFollowUp} />
 }
 
 /** The answer, and once the tools have run, a Process tab showing how it was found. */
-function AssistantMessage({ message }: { message: ChatMessage }) {
+function AssistantMessage({ message, onFollowUp }: MessageProps) {
   const [tab, setTab] = useState<'answer' | 'process'>('answer')
   // The Process tab appears once the answer is finished; until then the status line shows the step
   const hasProcess = message.isDone && message.process
   const showProcess = tab === 'process' && hasProcess
+  const { body, confidence } = splitConfidence(message.text)
+  const missing = message.isDone && !message.isError ? (message.process?.read.missing_fields ?? []) : []
   return (
     <div className={message.isError ? 'message message--assistant message--error' : 'message message--assistant'}>
       <div className="message-head">
@@ -80,9 +115,11 @@ function AssistantMessage({ message }: { message: ChatMessage }) {
             <ThinkingBlock thinking={message.thinking.trim()} isAnswering={message.text !== '' || message.isDone} />
           )}
           <Markdown remarkPlugins={MARKDOWN_PLUGINS} components={answerComponents(message)}>
-            {linkCitations(message.text)}
+            {linkCitations(body)}
           </Markdown>
+          {confidence && <ConfidenceBadge confidence={confidence} />}
           {message.isDone && <SourcePills citations={message.citations} />}
+          {onFollowUp && missing.length > 0 && <FollowUps fields={missing} onFollowUp={onFollowUp} />}
         </>
       )}
     </div>
