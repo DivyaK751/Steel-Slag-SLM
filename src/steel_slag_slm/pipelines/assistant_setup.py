@@ -1,6 +1,6 @@
 """Build everything the chat needs once (models, index, tools), shared by the CLI and the API."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
 
 from steel_slag_slm.agents.answer_citations import PaperCitations
@@ -30,7 +30,7 @@ from steel_slag_slm.pipelines.prepare_evidence import (
     PreparedEvidence,
     build_route_tools,
     load_form_columns,
-    prepare_evidence,
+    prepare_steps,
 )
 from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
@@ -81,7 +81,17 @@ class Assistant:
         previous: QuestionForm | None = None,
     ) -> PreparedEvidence:
         """Read the message, run the tools it needs and package their results as evidence."""
-        return prepare_evidence(
+        *_, prepared = self.prepare_steps(message, profile, previous)
+        return prepared
+
+    def prepare_steps(
+        self,
+        message: str,
+        profile: SlagProfile | None = None,
+        previous: QuestionForm | None = None,
+    ) -> Iterator[PreparedEvidence]:
+        """prepare() step by step, as prepare_steps in pipelines/prepare_evidence.py."""
+        return prepare_steps(
             message,
             self.reader,
             self.read_prompt,

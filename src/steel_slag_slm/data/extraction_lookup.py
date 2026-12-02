@@ -11,13 +11,19 @@ from steel_slag_slm.data.extraction_tables import LITERATURE_TABLE, PROVENANCE_T
 _FOR_PAPERS = "WHERE source_id IN UNNEST(@source_ids)"
 
 
+def sheet_rows_sql(dataset_id: str, table: str, for_papers: bool) -> str:
+    """The query read_sheet_rows runs: one table, for the @source_ids papers or all of them."""
+    sql = f"SELECT * FROM `{dataset_id}.{table}`"
+    return f"{sql} {_FOR_PAPERS}" if for_papers else sql
+
+
 def read_sheet_rows(
     client: bigquery.Client, dataset_id: str, table: str, source_ids: Sequence[str] | None
 ) -> list[dict[str, Any]]:
     """Every row of one extraction table that belongs to these papers; None reads them all."""
+    sql = sheet_rows_sql(dataset_id, table, for_papers=source_ids is not None)
     if source_ids is None:
-        return query_rows(client, f"SELECT * FROM `{dataset_id}.{table}`")
-    sql = f"SELECT * FROM `{dataset_id}.{table}` {_FOR_PAPERS}"
+        return query_rows(client, sql)
     return query_rows(client, sql, {"source_ids": list(source_ids)})
 
 

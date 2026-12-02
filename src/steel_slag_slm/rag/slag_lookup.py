@@ -15,6 +15,7 @@ from steel_slag_slm.data.extraction_lookup import (
     read_citations,
     read_provenance,
     read_sheet_rows,
+    sheet_rows_sql,
 )
 from steel_slag_slm.data.extraction_tables import (
     ID_HEADERS,
@@ -86,12 +87,29 @@ class ColumnSummary:
 
 
 @dataclass(frozen=True, slots=True)
+class LookupReads:
+    """What the lookup read from BigQuery before narrowing, so the chat can show its work."""
+
+    queries: tuple[str, ...]  # one per sheet; @source_ids holds the papers when there are any
+    paper_count: int | None  # papers the reads were limited to; None: every paper
+    rows_read: int  # rows the queries returned
+    slags_considered: int  # slags whose rows were then narrowed by the question's filters
+    rows_considered: int  # those slags' rows, before narrowing
+
+
+@dataclass(frozen=True, slots=True)
 class SlagLookup:
     """The lookup tool's answer: per-slag rows, per-column summaries, and sheets with no data."""
 
     slags: list[SlagEvidence]
     summaries: list[ColumnSummary]
     sheets_without_data: list[str]
+    reads: LookupReads | None = None  # set by lookup_slags
+
+
+def lookup_rows(lookup: SlagLookup) -> list[SheetRow]:
+    """Every sheet row of every slag in the lookup."""
+    return [row for slag in lookup.slags for rows in slag.rows_by_sheet.values() for row in rows]
 
 
 def index_locations(provenance: Sequence[Mapping[str, Any]]) -> dict[ProvenanceKey, str]:
@@ -331,7 +349,18 @@ def lookup_slags(
     source_ids = None if entries is None else sorted({entry.source_id for entry in entries})
     rows_by_table = _read_sheets(client, dataset_id, source_ids)
     chosen = entries_with_rows(catalogue, rows_by_table) if entries is None else entries
-    return _read_sources(client, dataset_id, narrow(build_lookup(chosen, rows_by_table)))
+    considered = build_lookup(chosen, rows_by_table)
+    reads = LookupReads(
+        queries=tuple(
+            sheet_rows_sql(dataset_id, table.table, for_papers=source_ids is not None)
+            for table in LOOKUP_SHEETS
+        ),
+        paper_count=None if source_ids is None else len(source_ids),
+        rows_read=sum(len(rows) for rows in rows_by_table.values()),
+        slags_considered=len(considered.slags),
+        rows_considered=len(lookup_rows(considered)),
+    )
+    return replace(_read_sources(client, dataset_id, narrow(considered)), reads=reads)
 
 
 def _cite(citation: Citation | None, source_id: str) -> str:
