@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 
-import type { ChatMessage } from '../hooks/useChat'
+import type { ChatMessage } from '../chats/messages'
 import { Message } from './Message'
 import { StatusLine } from './StatusLine'
 
@@ -24,8 +24,8 @@ export function MessageList({ messages, status, onFollowUp }: MessageListProps) 
     <div className="message-list">
       <div className="message-column">
         {messages
-          // The answer appears once its first reasoning or answer text arrives
-          .filter((message) => message.text || message.thinking.trim())
+          // The answer appears once its first reasoning or answer text arrives, or when it is stopped
+          .filter((message) => message.text || message.thinking.trim() || message.stopped)
           .map((message) => (
             <Message
               key={message.id}

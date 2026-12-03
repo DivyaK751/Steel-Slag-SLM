@@ -68,6 +68,15 @@ def test_the_trace_shows_the_form_the_tools_in_order_and_the_lookup_counts():
     ]
 
 
+def test_the_trace_carries_the_form_for_the_browser_to_send_back():
+    prepared = _prepared(ToolResults())
+
+    trace = build_trace(prepared)
+
+    assert trace.form == prepared.form.model_dump(mode="json")
+    assert QuestionForm.model_validate(trace.form) == prepared.form
+
+
 def test_the_trace_lists_similar_slags_and_marks_passages_cut_from_the_evidence():
     similar = SimilarSlags(
         ProfileCheck({"cao_pct": 41.0}, (), 85.0, ("low coverage",)),

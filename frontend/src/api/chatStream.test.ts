@@ -69,6 +69,15 @@ describe('streamChat', () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ session_id: 's1', message: 'Why?' })
   })
 
+  it("sends the chat's last question form, so the backend can rebuild a lost session", async () => {
+    const fetchMock = stubFetch(new Response(sse({ type: 'done' })))
+    const previous = { message_type: 'question', search_query: 'BOF slag in concrete' }
+
+    await streamChat('s1', 'And EAF?', null, () => {}, new AbortController().signal, previous)
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body as string)).toEqual({ session_id: 's1', message: 'And EAF?', previous })
+  })
+
   it("shows the server's reason when it rejects a model", async () => {
     stubFetch(new Response(JSON.stringify({ detail: "Unknown model 'gpt-x'" }), { status: 422 }))
     const choice = { reader_model: 'gpt-x', answer_model: 'gpt-x', thinking: false }

@@ -28,6 +28,9 @@ export const ArrowUpIcon = () => <Icon><path d="M12 19V5M6 11l6-6 6 6" /></Icon>
 export const PaperclipIcon = () => (
   <Icon><path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L14 7" /></Icon>
 )
+export const CloseIcon = () => <Icon size={16}><path d="M6 6l12 12M18 6 6 18" /></Icon>
+export const ListIcon = () => <Icon><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></Icon>
+export const TableIcon = () => <Icon><path d="M4 5h16v14H4zM4 10h16M4 15h16M10 5v14" /></Icon>
 export const FileIcon = () => <Icon><path d="M14 3H6v18h12V7zM14 3v4h4M9 12h6M9 16h6" /></Icon>
 export const DatabaseIcon = () => (
   <Icon>

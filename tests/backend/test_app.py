@@ -9,8 +9,16 @@ from backend.app import SERVER_ERROR_MESSAGE, create_app
 from steel_slag_slm.config import GatewayModel, LlmGatewaySettings
 from steel_slag_slm.data.slag_catalogue import OXIDE_LABELS
 from steel_slag_slm.pipelines.answer_message import BLANK_MESSAGE, ChatSession
-from steel_slag_slm.pipelines.assistant_setup import ModelChoice
-from steel_slag_slm.schemas import ChatEvent, Citation, KnowledgeStats
+from steel_slag_slm.pipelines.assistant_setup import ModelChoice, SourceReaders
+from steel_slag_slm.schemas import (
+    ChatEvent,
+    Citation,
+    KnowledgeStats,
+    SourceColumn,
+    SourcePaper,
+    SourceRowPage,
+    SourceTable,
+)
 
 GATEWAY = LlmGatewaySettings(
     base_url="http://gateway.test/v1",
@@ -42,18 +50,77 @@ def fake_answer(message: str, session: ChatSession, choice: ModelChoice) -> Iter
 
 
 STATS = KnowledgeStats(papers=963, passages=81234, tables=7)
+TABLE = SourceTable(
+    name="sheet_02_feedstock_chemistry",
+    table_id="proj.extraction.sheet_02_feedstock_chemistry",
+    sheet="2 Feedstock Chemistry",
+    description=None,
+    row_count=1,
+    modified=None,
+    columns=[SourceColumn(name="cao_pct", type="STRING", description="CaO. Unit: %.")],
+)
+PAPER = SourcePaper(
+    paper_id="W1",
+    title="Slag carbonation",
+    authors=["A. Author"],
+    keywords=["carbonation"],
+    year=2005,
+    doi=None,
+    abstract=None,
+    drive_link=None,
+    added_at=None,
+    passages=12,
+)
+ROW_REQUESTS: list[tuple[str, int, int]] = []  # what each fake rows call was given
+
+
+def fake_rows(table_id: str, offset: int, limit: int) -> SourceRowPage:
+    ROW_REQUESTS.append((table_id, offset, limit))
+    return SourceRowPage(rows=[["41.2"]], total=31, offset=offset)
+
+
+SOURCES = SourceReaders(tables=lambda: [TABLE], papers=lambda: [PAPER], rows=fake_rows)
 
 
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     CHOICES.clear()
-    app = create_app(answer=fake_answer, gateway=GATEWAY, stats=STATS)
+    app = create_app(answer=fake_answer, gateway=GATEWAY, stats=STATS, sources=SOURCES)
     with TestClient(app) as test_client:  # "with" runs startup
         yield test_client
 
 
 def test_stats_report_the_papers_and_tables_searched(client: TestClient):
     assert client.get("/stats").json() == {"papers": 963, "passages": 81234, "tables": 7}
+
+
+def test_sources_list_the_tables_and_papers_searched(client: TestClient):
+    assert client.get("/sources/tables").json() == [TABLE.model_dump(mode="json")]
+    page = client.get("/sources/papers", params={"q": "carbonation", "limit": 10}).json()
+    assert page == {"papers": [PAPER.model_dump(mode="json")], "total": 1, "offset": 0}
+
+
+def test_table_rows_page_through_a_listed_table(client: TestClient):
+    ROW_REQUESTS.clear()
+    page = client.get("/sources/tables/sheet_02_feedstock_chemistry/rows", params={"offset": 10})
+    assert page.json() == {"rows": [["41.2"]], "total": 31, "offset": 10}
+    assert ROW_REQUESTS == [(TABLE.table_id, 10, 10)]
+
+
+def test_table_rows_refuse_tables_not_listed(client: TestClient):
+    ROW_REQUESTS.clear()
+    assert client.get("/sources/tables/papers/rows").status_code == 404
+    assert ROW_REQUESTS == []
+
+
+def test_source_papers_refuse_pages_too_large(client: TestClient):
+    assert client.get("/sources/papers", params={"limit": 1000}).status_code == 422
+
+
+def test_sources_are_missing_when_the_assistant_has_none():
+    with TestClient(create_app(answer=fake_answer, gateway=GATEWAY)) as bare:
+        assert bare.get("/sources/tables").status_code == 404
+        assert bare.get("/sources/papers").status_code == 404
 
 
 def test_stats_are_missing_when_the_assistant_has_none():
@@ -109,6 +176,52 @@ def test_chat_uses_the_profile_saved_for_the_session(client: TestClient) -> None
 
     assert response.status_code == 204
     assert "your EAF slag" in "".join(event.text for event in events if event.type == "token")
+
+
+FORM = {"message_type": "question", "search_query": "BOF slag in concrete"}
+
+
+def _echo_previous_client() -> TestClient:
+    """A client whose answer is the search query of the session's previous form."""
+
+    def echo_previous(
+        message: str, session: ChatSession, choice: ModelChoice
+    ) -> Iterator[ChatEvent]:
+        yield ChatEvent(
+            type="token", text=session.previous.search_query if session.previous else "none"
+        )
+        yield ChatEvent(type="done")
+
+    return TestClient(
+        create_app(answer=echo_previous, gateway=GATEWAY, stats=STATS, sources=SOURCES)
+    )
+
+
+def _answer(events: list[ChatEvent]) -> str:
+    return "".join(event.text for event in events if event.type == "token")
+
+
+def test_previous_form_refills_a_session_the_server_lost() -> None:
+    with _echo_previous_client() as client:
+        events = _chat(client, "and for EAF?", previous=FORM)
+
+    assert _answer(events) == "BOF slag in concrete"
+
+
+def test_previous_form_does_not_replace_the_session_s_own() -> None:
+    session_id = str(uuid4())
+    with _echo_previous_client() as client:
+        _chat(client, "Strength of BOF concrete?", session_id, previous=FORM)
+        events = _chat(client, "and for EAF?", session_id, previous={**FORM, "search_query": "old"})
+
+    assert _answer(events) == "BOF slag in concrete"
+
+
+def test_previous_form_that_does_not_read_is_ignored() -> None:
+    with _echo_previous_client() as client:
+        events = _chat(client, "and for EAF?", previous={"message_type": "not a type"})
+
+    assert _answer(events) == "none"
 
 
 def test_profile_options_list_every_slag_type_and_oxide(client: TestClient) -> None:

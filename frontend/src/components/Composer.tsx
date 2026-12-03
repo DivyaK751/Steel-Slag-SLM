@@ -6,7 +6,9 @@ import { ArrowUpIcon, BrainIcon, ChevronDownIcon, PaperclipIcon } from './Icons'
 const THINKING_OFF_HINT = 'Only Qwen can switch thinking; Gemini always reasons internally'
 
 interface ComposerProps {
-  isDisabled: boolean
+  isDisabled: boolean // sending is not allowed now; typing still is
+  isStreaming: boolean // this chat is answering: the send button becomes Stop
+  onStop: () => void
   models: ModelInfo[]
   readerId: string
   writerId: string
@@ -46,8 +48,8 @@ function ModelSelect({ job, hint, models, value, onChange }: ModelSelectProps) {
 
 /** The message box: Enter sends, Shift+Enter starts a new line; the models and thinking sit below. */
 export function Composer(props: ComposerProps) {
-  const { isDisabled, models, readerId, writerId, isThinking, canThink } = props
-  const { onReaderChange, onWriterChange, onThinkingChange, onSend, draft } = props
+  const { isDisabled, isStreaming, models, readerId, writerId, isThinking, canThink } = props
+  const { onReaderChange, onWriterChange, onThinkingChange, onSend, onStop, draft } = props
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
   const canSend = !isDisabled && text.trim() !== ''
@@ -120,9 +122,15 @@ export function Composer(props: ComposerProps) {
             <span className="switch-knob" />
           </span>
         </button>
-        <button type="submit" className="send-button" aria-label="Send" disabled={!canSend}>
-          <ArrowUpIcon />
-        </button>
+        {isStreaming ? (
+          <button type="button" className="send-button" aria-label="Stop" title="Stop the answer" onClick={onStop}>
+            <span className="stop-square" aria-hidden="true" />
+          </button>
+        ) : (
+          <button type="submit" className="send-button" aria-label="Send" disabled={!canSend}>
+            <ArrowUpIcon />
+          </button>
+        )}
       </div>
     </form>
   )

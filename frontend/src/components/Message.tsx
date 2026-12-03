@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm'
 import { followUpFor, missingDetail } from '../answer/clarify'
 import { splitConfidence, type AnswerParts } from '../answer/confidence'
 import { CITATION_HREF_PREFIX, linkCitations } from '../citations/linkCitations'
-import type { ChatMessage } from '../hooks/useChat'
+import type { ChatMessage } from '../chats/messages'
 import { CitationChip } from './CitationChip'
 import { ProcessPanel } from './ProcessPanel'
 import { SourcePills } from './SourcePills'
@@ -101,7 +101,10 @@ function AssistantMessage({ message, onFollowUp }: MessageProps) {
   return (
     <div className={message.isError ? 'message message--assistant message--error' : 'message message--assistant'}>
       <div className="message-head">
-        <span className="message-author">{message.modelLabel ?? 'Assistant'}</span>
+        <span className="message-author">
+          {message.modelLabel ?? 'Assistant'}
+          {message.stopped && <span className="message-stopped"> · Stopped</span>}
+        </span>
         {hasProcess && (
           <div className="tabs answer-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'answer'} onClick={() => setTab('answer')}>

@@ -40,7 +40,8 @@ contract before either is written.
     in the extraction tables…", "Searching the research papers…"), then "Writing the answer…".
   - `process.process` is a `ProcessTrace`: the question form, the tools planned, finished and
     running, and each finished tool's results (similar slags, the lookup's SQL and row counts
-    with every column marked asked-for, filter or other, the search query and its passages).
+    with every column marked asked-for, filter or other, the search query and its passages),
+    and `form`, the question form as JSON, for the browser to send back as `previous`.
     One is sent after the question is read and one as each tool starts; the last, with
     `is_done` true, comes before the answer. The chat shows it in a Process tab next to the
     answer once the answer is finished.
@@ -62,13 +63,15 @@ contract before either is written.
   | `GET /stats` | – | `{"papers", "passages", "tables"}`: the indexed papers and passages and the extraction tables read, for the chat header (added 2026-12-02) |
   | `GET /models` | – | `{"models": [{"id", "label", "supports_thinking"}], "reader_default", "answer_default"}` for the pickers |
   | `PUT /session/{session_id}/profile` | a `SlagProfile` | `204`; `422` if it is invalid |
-  | `POST /chat` | `{"session_id", "message", "reader_model"?, "answer_model"?, "thinking"?}` | the event stream above; `422` for a model `/models` doesn't list |
+  | `POST /chat` | `{"session_id", "message", "reader_model"?, "answer_model"?, "thinking"?, "previous"?}` | the event stream above; `422` for a model `/models` doesn't list |
 
   `session_id` is a UUID the browser makes with `crypto.randomUUID()`; a new chat is a new id.
   The backend starts a session the first time it sees an id, so there is no "create session"
   call. A session id that is not a UUID gets `422`. `reader_model` and `answer_model` pick the
   models for one message (left out: the `base.yaml` defaults); `thinking` turns reasoning on
   for picked models with a `thinking_request` in `base.yaml` (Qwen), and is ignored by the rest.
+  `previous` (amended 2026-12-02) is the chat's last question form, as `process.form` sent it;
+  it refills a session that has none (e.g. after a restart) and is ignored if it does not read.
 - **Sessions.** Each chat has a session id. The backend keeps a `ChatSession` (the user's slag
   profile, and from the routing merge on, the previous question's form for follow-ups) in
   memory, keyed by that id. There is no login.
@@ -87,6 +90,9 @@ contract before either is written.
   about a minute; tests pass a fake answer function instead.
 - The frontend depends on the event contract, so changing it means amending this record and
   the frontend in the same PR.
-- The browser keeps the chat being typed in (its messages, citations and process) in local
-  storage with its session id, so a reload shows it again and follow-ups still reach the same
-  session while the server keeps running.
+- The browser keeps every chat (its messages, citations, process and last question form) in
+  IndexedDB, keyed by its session id, and lists them in the sidebar (amended 2026-12-02). An
+  answer streams into its own chat whichever chat is shown, so switching chats never stops it;
+  only Stop does. Sending the last form as `previous` lets follow-ups survive a server restart,
+  so the server's in-memory sessions are now only a cache. History stays in one browser: a
+  server-side store would be needed to share it across devices.

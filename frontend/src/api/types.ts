@@ -97,6 +97,7 @@ export interface ProcessTrace {
   } | null
   search: { query: string; passages: PassageTrace[] } | null
   evidence_chars: number
+  form?: Record<string, unknown> | null // the question's form; sent back as `previous`, never read here
 }
 
 export interface SlagProfile {
@@ -117,6 +118,45 @@ export interface KnowledgeStats {
   papers: number
   passages: number
   tables: number
+}
+
+// GET /sources/tables: one extraction table the assistant reads
+export interface SourceTable {
+  name: string // the table's name in its dataset, used in the rows URL
+  table_id: string // project.dataset.table
+  sheet: string // workbook tab, e.g. "6 Concrete Performance"
+  description: string | null
+  row_count: number
+  modified: string | null // ISO timestamp
+  columns: { name: string; type: string; description: string | null }[]
+}
+
+// GET /sources/tables/{name}/rows?offset=&limit=: one page of a table's rows, in column order
+export interface SourceRowPage {
+  rows: (string | number | boolean | null)[][]
+  total: number // rows in the table
+  offset: number
+}
+
+// GET /sources/papers: one paper in the search index
+export interface SourcePaper {
+  paper_id: string // OpenAlex id
+  title: string | null // null when the paper has no registry row
+  authors: string[]
+  keywords: string[]
+  year: number | null
+  doi: string | null
+  abstract: string | null
+  drive_link: string | null
+  added_at: string | null // ISO timestamp
+  passages: number
+}
+
+// GET /sources/papers?q=&offset=&limit=: one page of the papers matching a search
+export interface SourcePaperPage {
+  papers: SourcePaper[]
+  total: number // papers matching the search, across every page
+  offset: number
 }
 
 // GET /models: what the Reader and Writer pickers offer

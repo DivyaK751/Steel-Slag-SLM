@@ -1,23 +1,40 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 
-import {
-  BIGQUERY_PROJECT,
-  BIGQUERY_TABLES,
-  LAST_SYNC,
-  RESEARCH_PAPERS,
-  type BigQueryTable,
-  type ResearchPaper,
-} from '../placeholder/sampleData'
-import { DatabaseIcon, FileIcon, SearchIcon, UploadIcon } from './Icons'
+import { lastModified, pageLabel } from '../api/sources'
+import { fetchStats } from '../api/stats'
+import type { KnowledgeStats, SourcePaper, SourcePaperPage, SourceTable } from '../api/types'
+import { doiLink } from '../citations/doiLink'
+import { PAPERS_PER_PAGE, usePaperPage, useSourceTables, useTableRows, type Loaded } from '../hooks/useKnowledgeSources'
+import { CloseIcon, DatabaseIcon, FileIcon, ListIcon, SearchIcon, TableIcon, UploadIcon } from './Icons'
 
 type Tab = 'tables' | 'papers'
 
-const formatCount = (count: number) => count.toLocaleString('en-US')
-const tableId = (table: BigQueryTable) => `${table.dataset}.${table.name}`
+// The papers' card list and detail panel, hidden for now in favour of the papers table
+const SHOW_PAPER_DETAILS = false
+const MAX_LISTED_AUTHORS = 3
 
-function matches(query: string, ...fields: string[]): boolean {
-  const needle = query.trim().toLowerCase()
-  return fields.some((field) => field.toLowerCase().includes(needle))
+const formatCount = (count: number) => count.toLocaleString('en-US')
+const formatDate = (date: Date) => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+const paperTitle = (paper: SourcePaper) => paper.title ?? paper.paper_id
+const byline = (paper: SourcePaper) => [paper.authors[0] ?? 'Unknown author', paper.year ?? 'n.d.'].join(' · ')
+
+function matchesTable(table: SourceTable, query: string): boolean {
+  return table.sheet.toLowerCase().includes(query.trim().toLowerCase())
+}
+
+/** Previous and next buttons, with which papers this page shows. */
+function Pager({ label, offset, shown, total, isLoading, onPage }: { label: string; offset: number; shown: number; total: number; isLoading: boolean; onPage: (step: -1 | 1) => void }) {
+  return (
+    <nav className="pager" aria-label={label}>
+      <button type="button" disabled={isLoading || offset === 0} onClick={() => onPage(-1)}>
+        Previous
+      </button>
+      <span className="muted">{pageLabel(offset, shown, total)}</span>
+      <button type="button" disabled={isLoading || offset + shown >= total} onClick={() => onPage(1)}>
+        Next
+      </button>
+    </nav>
+  )
 }
 
 function StatCard({ label, value, detail }: { label: string; value: string | number; detail: string }) {
@@ -30,13 +47,38 @@ function StatCard({ label, value, detail }: { label: string; value: string | num
   )
 }
 
-function TableDetail({ table }: { table: BigQueryTable }) {
+function SchemaTable({ table }: { table: SourceTable }) {
   return (
-    <section className="source-detail">
-      <header>
-        <h3 className="mono">{`${BIGQUERY_PROJECT}.${tableId(table)}`}</h3>
-        <p>{table.description}</p>
-      </header>
+    <div className="preview-scroll">
+      <table className="preview-table schema-table">
+        <thead>
+          <tr>
+            <th>Column</th>
+            <th>Type</th>
+            <th>Description</th>
+          </tr>
+        </thead>
+        <tbody>
+          {table.columns.map((column) => (
+            <tr key={column.name}>
+              <td>{column.name}</td>
+              <td className="muted">{column.type}</td>
+              <td>{column.description ?? '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+/** The table's rows, ROWS_PER_PAGE at a time, read from BigQuery page by page. */
+function RowPreview({ table }: { table: SourceTable }) {
+  const [page, setPage] = useState(0)
+  const loaded = useTableRows(table.name, page)
+  const rows = loaded.value?.rows ?? []
+  return (
+    <>
       <div className="preview-scroll">
         <table className="preview-table">
           <thead>
@@ -50,59 +92,224 @@ function TableDetail({ table }: { table: BigQueryTable }) {
             </tr>
           </thead>
           <tbody>
-            {table.previewRows.map((row) => (
-              <tr key={String(row[0])}>
+            {rows.map((row, rowIndex) => (
+              // Rows have no key of their own: several share a source_id
+              <tr key={rowIndex}>
                 {row.map((cell, index) => (
-                  <td key={table.columns[index].name}>{cell}</td>
+                  <td key={table.columns[index]?.name ?? index}>{cell === null ? '—' : String(cell)}</td>
                 ))}
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <footer>Preview of first {table.previewRows.length} rows</footer>
+      <footer>
+        {loaded.error && <p className="form-error">{loaded.error}</p>}
+        {!loaded.value && !loaded.error && <span>Loading rows…</span>}
+        {loaded.value && (
+          <Pager
+            label="Row pages"
+            offset={loaded.value.offset}
+            shown={rows.length}
+            total={loaded.value.total}
+            isLoading={loaded.isLoading}
+            onPage={(step) => setPage((current) => current + step)}
+          />
+        )}
+      </footer>
+    </>
+  )
+}
+
+function TableDetail({ table }: { table: SourceTable }) {
+  const [view, setView] = useState<'schema' | 'preview'>('schema')
+  return (
+    <section className="source-detail">
+      <header>
+        <h3>{table.sheet}</h3>
+        <div className="tabs detail-tabs" role="tablist">
+          <button type="button" role="tab" aria-selected={view === 'schema'} onClick={() => setView('schema')}>
+            <ListIcon /> Schema
+          </button>
+          <button type="button" role="tab" aria-selected={view === 'preview'} onClick={() => setView('preview')}>
+            <TableIcon /> Preview
+          </button>
+        </div>
+      </header>
+      {view === 'schema' ? <SchemaTable table={table} /> : <RowPreview table={table} />}
     </section>
   )
 }
 
-function PaperDetail({ paper }: { paper: ResearchPaper }) {
+function PaperDetail({ paper, onClose }: { paper: SourcePaper; onClose?: () => void }) {
+  const doi = paper.doi ? doiLink(paper.doi) : null
   return (
     <section className="source-detail">
-      <header>
-        <h3>{paper.title}</h3>
+      <header className={onClose ? 'closable-header' : undefined}>
+        {onClose && (
+          <button type="button" className="panel-close" aria-label="Close paper details" onClick={onClose}>
+            <CloseIcon />
+          </button>
+        )}
+        <h3>{paperTitle(paper)}</h3>
         <p>
-          {paper.authors.join(', ')} · {paper.year}
+          {paper.authors.join(', ') || 'Unknown authors'} · {paper.year ?? 'n.d.'}
         </p>
       </header>
       <dl className="paper-facts">
-        <dt>Summary</dt>
-        <dd>{paper.summary}</dd>
+        <dt className="full-row">Abstract</dt>
+        <dd className="full-row abstract">{paper.abstract ?? 'No abstract on record.'}</dd>
         <dt>Indexed passages</dt>
-        <dd>{formatCount(paper.passageCount)}</dd>
-        <dt>Drive file</dt>
-        <dd className="mono">{paper.driveFile}</dd>
-        <dt>Added</dt>
-        <dd>{paper.added}</dd>
+        <dd>{formatCount(paper.passages)}</dd>
+        {doi && (
+          <>
+            <dt>DOI</dt>
+            <dd>
+              <a href={doi.href} target="_blank" rel="noreferrer">
+                {doi.text}
+              </a>
+            </dd>
+          </>
+        )}
+        {paper.drive_link && (
+          <>
+            <dt>Drive file</dt>
+            <dd>
+              <a href={paper.drive_link} target="_blank" rel="noreferrer">
+                Open PDF
+              </a>
+            </dd>
+          </>
+        )}
+        <dt>OpenAlex ID</dt>
+        <dd className="mono">{paper.paper_id}</dd>
+        {paper.added_at && (
+          <>
+            <dt>Added</dt>
+            <dd>{formatDate(new Date(paper.added_at))}</dd>
+          </>
+        )}
       </dl>
     </section>
   )
 }
 
-/** The BigQuery tables and Drive papers the assistant searches, with a preview of each. */
+/** "A, B, C et al." for a long author list; the full list shows on hover. */
+function authorList(authors: string[]): string {
+  if (authors.length === 0) return '—'
+  const listed = authors.slice(0, MAX_LISTED_AUTHORS).join(', ')
+  return authors.length > MAX_LISTED_AUTHORS ? `${listed} et al.` : listed
+}
+
+/** One page of the matching papers as a table, with the pager under it. */
+interface PapersTableProps {
+  loaded: Loaded<SourcePaperPage>
+  query: string
+  openId: string | null // the paper whose details are open, highlighted in the table
+  onOpen: (paper: SourcePaper) => void
+  onPage: (step: -1 | 1) => void
+}
+
+function PapersTable({ loaded, query, openId, onOpen, onPage }: PapersTableProps) {
+  const papers = loaded.value?.papers ?? []
+  return (
+    <section className="source-detail">
+      <div className="preview-scroll">
+        <table className="preview-table papers-table">
+          <thead>
+            <tr>
+              <th>OpenAlex ID</th>
+              <th>Title</th>
+              <th>Authors</th>
+              <th>Keywords</th>
+              <th>Year</th>
+            </tr>
+          </thead>
+          <tbody>
+            {papers.map((paper) => (
+              <tr
+                key={paper.paper_id}
+                className={paper.paper_id === openId ? 'is-open' : undefined}
+                tabIndex={0}
+                aria-selected={paper.paper_id === openId}
+                onClick={() => onOpen(paper)}
+                onKeyDown={(event) => event.key === 'Enter' && onOpen(paper)}
+              >
+                <td className="mono">{paper.paper_id}</td>
+                <td>{paper.title ?? '—'}</td>
+                <td title={paper.authors.join(', ')}>{authorList(paper.authors)}</td>
+                <td>{paper.keywords.join(', ') || '—'}</td>
+                <td>{paper.year ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <footer>
+        <ListNote loaded={loaded} shown={papers.length} query={query} noun="papers" />
+        {loaded.value && loaded.value.total > 0 && (
+          <Pager
+            label="Paper pages"
+            offset={loaded.value.offset}
+            shown={papers.length}
+            total={loaded.value.total}
+            isLoading={loaded.isLoading}
+            onPage={onPage}
+          />
+        )}
+      </footer>
+    </section>
+  )
+}
+
+/** What a list shows while it loads, when it failed, or when the search hides everything. */
+function ListNote({ loaded, shown, query, noun }: { loaded: Loaded<unknown>; shown: number; query: string; noun: string }) {
+  if (loaded.isLoading && shown === 0) return <p className="muted">Loading {noun}…</p>
+  if (loaded.error) return <p className="form-error">{loaded.error}</p>
+  if (shown === 0) return <p className="muted">{query ? `No ${noun} match “${query}”.` : `No ${noun} yet.`}</p>
+  return null
+}
+
+/** The BigQuery tables and indexed papers the assistant searches, with a preview of each. */
 export function KnowledgeSources() {
   const [tab, setTab] = useState<Tab>('tables')
   const [query, setQuery] = useState('')
-  const [selectedTable, setSelectedTable] = useState(tableId(BIGQUERY_TABLES[0]))
-  const [selectedPaper, setSelectedPaper] = useState(RESEARCH_PAPERS[0].id)
+  const [paperPage, setPaperPage] = useState(0)
+  const [selectedTable, setSelectedTable] = useState<string | null>(null)
+  const [selectedPaper, setSelectedPaper] = useState<string | null>(null)
+  // The paper opened from the table; kept as a whole so it stays open on other pages
+  const [openPaper, setOpenPaper] = useState<SourcePaper | null>(null)
 
-  const tables = BIGQUERY_TABLES.filter((table) => matches(query, tableId(table), table.description))
-  const papers = RESEARCH_PAPERS.filter((paper) => matches(query, paper.title, ...paper.authors))
+  useEffect(() => {
+    if (!openPaper) return
+    const closeOnEscape = (event: KeyboardEvent) => event.key === 'Escape' && setOpenPaper(null)
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [openPaper])
+  const [stats, setStats] = useState<KnowledgeStats | null>(null) // every paper, not one page
+  const tablesLoaded = useSourceTables()
+  const papersLoaded = usePaperPage(query, paperPage)
+
+  useEffect(() => {
+    let isActive = true
+    fetchStats()
+      .then((loaded) => isActive && setStats(loaded))
+      .catch(() => isActive && setStats(null))
+    return () => {
+      isActive = false
+    }
+  }, [])
+
+  const allTables = tablesLoaded.value ?? []
+  const tables = allTables.filter((item) => matchesTable(item, query))
+  const papers = papersLoaded.value?.papers ?? [] // the server searches and pages these
   // Keep the detail pane on a visible item when the search hides the selected one
-  const table = tables.find((item) => tableId(item) === selectedTable) ?? tables[0]
-  const paper = papers.find((item) => item.id === selectedPaper) ?? papers[0]
+  const table = tables.find((item) => item.table_id === selectedTable) ?? tables[0]
+  const paper = papers.find((item) => item.paper_id === selectedPaper) ?? papers[0]
 
-  const totalPassages = RESEARCH_PAPERS.reduce((sum, item) => sum + item.passageCount, 0)
-  const totalRows = BIGQUERY_TABLES.reduce((sum, item) => sum + item.rowCount, 0)
+  const totalRows = allTables.reduce((sum, item) => sum + item.row_count, 0)
+  const updated = lastModified(allTables)
+  const pending = (loaded: Loaded<unknown>) => (loaded.isLoading ? '…' : '—')
 
   return (
     <main className="page">
@@ -117,9 +324,17 @@ export function KnowledgeSources() {
       </header>
 
       <div className="stat-row">
-        <StatCard label="Research papers" value={RESEARCH_PAPERS.length} detail={`${formatCount(totalPassages)} passages`} />
-        <StatCard label="BigQuery tables" value={BIGQUERY_TABLES.length} detail={`${formatCount(totalRows)} rows`} />
-        <StatCard label="Last sync" value={LAST_SYNC.ago} detail={LAST_SYNC.schedule} />
+        <StatCard
+          label="Research papers"
+          value={stats ? formatCount(stats.papers) : pending(papersLoaded)}
+          detail={stats ? `${formatCount(stats.passages)} passages` : 'passages'}
+        />
+        <StatCard
+          label="BigQuery tables"
+          value={allTables.length || pending(tablesLoaded)}
+          detail={`${formatCount(totalRows)} rows`}
+        />
+        <StatCard label="Tables last updated" value={updated ? formatDate(updated) : pending(tablesLoaded)} detail="extraction tables" />
       </div>
 
       <div className="sources-toolbar">
@@ -133,49 +348,78 @@ export function KnowledgeSources() {
         </div>
         <label className="search-box">
           <SearchIcon />
-          <input placeholder="Search sources" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <input placeholder="Search sources" value={query} onChange={(event) => {
+              setQuery(event.target.value)
+              setPaperPage(0) // a new search starts on its first page
+            }} />
         </label>
       </div>
 
-      <div className="sources-body">
-        <div className="source-list">
-          {tab === 'tables' &&
-            tables.map((item) => (
-              <button
-                key={tableId(item)}
-                type="button"
-                className={item === table ? 'source-card is-active' : 'source-card'}
-                onClick={() => setSelectedTable(tableId(item))}
-              >
-                <span className="mono muted">{item.dataset}</span>
-                <strong className="mono">{item.name}</strong>
-                <span className="muted">
-                  {formatCount(item.rowCount)} rows · {item.updated}
-                </span>
-              </button>
-            ))}
-          {tab === 'papers' &&
-            papers.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                className={item === paper ? 'source-card is-active' : 'source-card'}
-                onClick={() => setSelectedPaper(item.id)}
-              >
-                <span className="muted">
-                  {item.authors[0]} · {item.year}
-                </span>
-                <strong>{item.title}</strong>
-                <span className="muted">
-                  {formatCount(item.passageCount)} passages · {item.added}
-                </span>
-              </button>
-            ))}
-          {(tab === 'tables' ? tables : papers).length === 0 && <p className="muted">No sources match “{query}”.</p>}
+      {tab === 'papers' && !SHOW_PAPER_DETAILS ? (
+        <div className="papers-view">
+          {openPaper && (
+            // Keyed by paper so the drawer slides in again for each one
+            <aside key={openPaper.paper_id} className="paper-drawer" aria-label="Paper details">
+              <PaperDetail paper={openPaper} onClose={() => setOpenPaper(null)} />
+            </aside>
+          )}
+          <PapersTable
+            loaded={papersLoaded}
+            query={query}
+            openId={openPaper?.paper_id ?? null}
+            // Clicking the open paper again closes it
+            onOpen={(clicked) => setOpenPaper((open) => (open?.paper_id === clicked.paper_id ? null : clicked))}
+            onPage={(step) => setPaperPage((page) => page + step)}
+          />
         </div>
-        {tab === 'tables' && table && <TableDetail table={table} />}
-        {tab === 'papers' && paper && <PaperDetail paper={paper} />}
-      </div>
+      ) : (
+        <div className="sources-body">
+          <div className="source-list">
+            {tab === 'tables' &&
+              tables.map((item) => (
+                <button
+                  key={item.table_id}
+                  type="button"
+                  className={item === table ? 'source-card is-active' : 'source-card'}
+                  onClick={() => setSelectedTable(item.table_id)}
+                >
+                  <strong>{item.sheet}</strong>
+                  <span className="muted">
+                    {formatCount(item.row_count)} rows{item.modified && ` · ${formatDate(new Date(item.modified))}`}
+                  </span>
+                </button>
+              ))}
+            {tab === 'papers' &&
+              papers.map((item) => (
+                <button
+                  key={item.paper_id}
+                  type="button"
+                  className={item === paper ? 'source-card is-active' : 'source-card'}
+                  onClick={() => setSelectedPaper(item.paper_id)}
+                >
+                  <span className="muted">{byline(item)}</span>
+                  <strong>{paperTitle(item)}</strong>
+                  <span className="muted">{formatCount(item.passages)} passages</span>
+                </button>
+              ))}
+            {tab === 'tables' && <ListNote loaded={tablesLoaded} shown={tables.length} query={query} noun="tables" />}
+            {tab === 'papers' && <ListNote loaded={papersLoaded} shown={papers.length} query={query} noun="papers" />}
+            {tab === 'papers' && papersLoaded.value && papersLoaded.value.total > PAPERS_PER_PAGE && (
+              <Pager
+                label="Paper pages"
+                offset={papersLoaded.value.offset}
+                shown={papers.length}
+                total={papersLoaded.value.total}
+                isLoading={papersLoaded.isLoading}
+                onPage={(step) => setPaperPage((page) => page + step)}
+              />
+            )}
+          </div>
+          {/* keyed by table so its view and page start fresh on each table */}
+          {tab === 'tables' && table && <TableDetail key={table.name} table={table} />}
+          {tab === 'papers' && paper && <PaperDetail paper={paper} />}
+        </div>
+      )}
     </main>
   )
 }

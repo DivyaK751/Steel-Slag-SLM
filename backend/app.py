@@ -6,25 +6,35 @@ Run with: uv run uvicorn backend.app:app --reload --port 8765
 import logging
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from typing import get_args
+from typing import Any, get_args
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from backend.sessions import SessionStore
 from steel_slag_slm.config import LlmGatewaySettings, load_llm_gateway_settings
+from steel_slag_slm.data.knowledge_sources import page_papers
 from steel_slag_slm.data.slag_catalogue import OXIDE_LABELS
 from steel_slag_slm.pipelines.answer_message import ChatSession, answer_message
-from steel_slag_slm.pipelines.assistant_setup import ModelChoice, build_assistant
+from steel_slag_slm.pipelines.assistant_setup import ModelChoice, SourceReaders, build_assistant
 from steel_slag_slm.rag.similar_slags import SlagProfile
-from steel_slag_slm.schemas import ChatEvent, KnowledgeStats, SteelSlagType
+from steel_slag_slm.schemas import (
+    ChatEvent,
+    KnowledgeStats,
+    SourcePaperPage,
+    SourceRowPage,
+    SourceTable,
+    SteelSlagType,
+)
 
 logger = logging.getLogger(__name__)
 
 AnswerFn = Callable[[str, ChatSession, ModelChoice], Iterator[ChatEvent]]
 
+MAX_PAPERS_PER_PAGE = 100
+MAX_ROWS_PER_PAGE = 100
 SERVER_ERROR_MESSAGE = "Something went wrong while answering. Please try again."
 # no-transform/X-Accel-Buffering stop proxies from holding events back until the stream ends
 SSE_HEADERS = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
@@ -38,6 +48,8 @@ class ChatRequest(BaseModel):
     reader_model: str | None = None  # None: llm_gateway.reader_model
     answer_model: str | None = None  # None: llm_gateway.answer_model
     thinking: bool = False
+    # The chat's last question form, from its process trace; refills a session the server lost
+    previous: dict[str, Any] | None = None
 
 
 class ModelOption(BaseModel):
@@ -109,23 +121,26 @@ def create_app(
     answer: AnswerFn | None = None,
     gateway: LlmGatewaySettings | None = None,
     stats: KnowledgeStats | None = None,
+    sources: SourceReaders | None = None,
 ) -> FastAPI:
     """Build the API. Without an answer function (tests pass a fake), the real assistant is
     built at startup: the search index, models and BigQuery tools, once for every chat.
     Without gateway settings, they are read from base.yaml and .env. stats is what GET /stats
-    reports; the real assistant counts its own."""
+    reports and sources what GET /sources/* list; the real assistant brings its own."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.sessions = SessionStore()
         app.state.gateway = gateway or load_llm_gateway_settings()
         app.state.stats = stats
+        app.state.sources = sources
         if answer:
             app.state.answer = answer
         else:
             # Slow (about a minute): loads the index from Drive and the embedding models
             assistant = build_assistant()
             app.state.stats = assistant.stats
+            app.state.sources = assistant.sources
             app.state.answer = lambda message, session, choice: answer_message(
                 message, session, assistant, choice
             )
@@ -162,6 +177,40 @@ def create_app(
             raise HTTPException(404, "No counts: the assistant was built without its index.")
         return stats
 
+    def source_readers(request: Request) -> SourceReaders:
+        readers: SourceReaders | None = request.app.state.sources
+        if readers is None:
+            raise HTTPException(404, "No sources: the assistant was built without its index.")
+        return readers
+
+    # Plain functions: FastAPI runs them in a thread, so the BigQuery reads don't block chats
+    @app.get("/sources/tables")
+    def source_tables(request: Request) -> list[SourceTable]:
+        return source_readers(request).tables()
+
+    @app.get("/sources/tables/{name}/rows")
+    def source_table_rows(
+        name: str,
+        request: Request,
+        offset: int = Query(0, ge=0),
+        limit: int = Query(10, ge=1, le=MAX_ROWS_PER_PAGE),
+    ) -> SourceRowPage:
+        readers = source_readers(request)
+        # Only the listed tables: the name never reaches BigQuery unless it is one of them
+        table = next((table for table in readers.tables() if table.name == name), None)
+        if table is None:
+            raise HTTPException(404, f"No source table {name!r}; GET /sources/tables lists them.")
+        return readers.rows(table.table_id, offset, limit)
+
+    @app.get("/sources/papers")
+    def source_papers(
+        request: Request,
+        q: str = "",
+        offset: int = Query(0, ge=0),
+        limit: int = Query(25, ge=1, le=MAX_PAPERS_PER_PAGE),
+    ) -> SourcePaperPage:
+        return page_papers(source_readers(request).papers(), q, offset, limit)
+
     @app.put("/session/{session_id}/profile", status_code=204)
     def put_profile(session_id: UUID, profile: SlagProfile, request: Request) -> Response:
         request.app.state.sessions.set_profile(session_id, profile)
@@ -170,7 +219,8 @@ def create_app(
     @app.post("/chat")
     def chat(chat_request: ChatRequest, request: Request) -> StreamingResponse:
         choice = choose_models(chat_request, request.app.state.gateway)  # before streaming starts
-        session = request.app.state.sessions.get_or_create(chat_request.session_id)
+        sessions = request.app.state.sessions
+        session = sessions.get_or_create(chat_request.session_id, chat_request.previous)
         # A plain generator: Starlette runs it in a thread, so blocking model calls are fine
         events = stream_answer(request.app.state.answer, chat_request.message, session, choice)
         return StreamingResponse(events, media_type="text/event-stream", headers=SSE_HEADERS)

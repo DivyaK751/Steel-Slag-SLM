@@ -24,6 +24,7 @@ export function isFinalEvent(event: ChatEvent): boolean {
  * Send one message and call onEvent for each event the answer streams.
  *
  * Uses fetch rather than EventSource, which can only send GET requests (ADR 005).
+ * previous is the chat's last question form, so the backend can rebuild a session it lost.
  * Throws if the request fails or the stream ends without a final event.
  */
 export async function streamChat(
@@ -32,11 +33,12 @@ export async function streamChat(
   choice: ModelChoice | null, // null: the backend's default models
   onEvent: (event: ChatEvent) => void,
   signal: AbortSignal,
+  previous: unknown = null,
 ): Promise<void> {
   const response = await fetch('/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ session_id: sessionId, message, ...choice }),
+    body: JSON.stringify({ session_id: sessionId, message, ...choice, ...(previous ? { previous } : {}) }),
     signal,
   })
   if (response.status === 422) {

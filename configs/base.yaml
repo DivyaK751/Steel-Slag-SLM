@@ -493,8 +493,8 @@ pricing:
 # URL and key: LLM_GATEWAY_URL and LLM_GATEWAY_KEY in .env
 llm_gateway:
   timeout_s: 120
-  reader_model: gemini-3.8-flash  # reads each question into a form
-  answer_model: gemini-3.8-flash  # writes the answer from the evidence
+  reader_model: qwen3-8b  # reads each question into a form
+  answer_model: qwen3-8b  # writes the answer from the evidence
   # LiteLLM model name -> the chat's label and the extra request fields it needs. Models with
   # a thinking_request get a working Thinking switch; Gemini always reasons internally
   models:

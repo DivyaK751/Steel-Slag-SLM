@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import type { ChatEvent, ProcessTrace } from '../api/types'
-import { applyEvent, conversationFrom, type ChatMessage } from './useChat'
+import { applyEvent, conversationFrom, type ChatMessage } from './messages'
 
 const EMPTY_ANSWER: ChatMessage = {
   id: 'a1',

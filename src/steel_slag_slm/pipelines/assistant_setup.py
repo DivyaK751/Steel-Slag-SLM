@@ -1,7 +1,9 @@
 """Build everything the chat needs once (models, index, tools), shared by the CLI and the API."""
 
+from collections import Counter
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass, replace
+from functools import cache
 
 from steel_slag_slm.agents.answer_citations import PaperCitations
 from steel_slag_slm.agents.answer_writer import TextModel
@@ -22,6 +24,11 @@ from steel_slag_slm.config import (
     load_slag_reference,
 )
 from steel_slag_slm.data.embedding_store import load_store
+from steel_slag_slm.data.knowledge_sources import (
+    describe_tables,
+    read_source_papers,
+    read_table_rows,
+)
 from steel_slag_slm.data.paper_registry import build_bigquery_client, read_citations
 from steel_slag_slm.llm.gateway import GatewayClient, JsonModel, connect
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
@@ -36,7 +43,13 @@ from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.rag.slag_lookup import LOOKUP_SHEETS
-from steel_slag_slm.schemas import KnowledgeStats, PaperCitation
+from steel_slag_slm.schemas import (
+    KnowledgeStats,
+    PaperCitation,
+    SourcePaper,
+    SourceRowPage,
+    SourceTable,
+)
 
 # Builds the client for one gateway model, with thinking on or off
 ModelConnector = Callable[[str, bool], GatewayClient]
@@ -49,6 +62,16 @@ class ModelChoice:
     reader_model: str
     answer_model: str
     thinking: bool = False  # only models with a thinking_request can switch it
+
+
+@dataclass(frozen=True, slots=True)
+class SourceReaders:
+    """Read the tables and papers the assistant searches, for the knowledge sources page."""
+
+    tables: Callable[[], list[SourceTable]]
+    papers: Callable[[], list[SourcePaper]]
+    # One page of a table's rows, by table_id: (table_id, offset, limit)
+    rows: Callable[[str, int, int], SourceRowPage]
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +90,7 @@ class Assistant:
     paper_citations: PaperCitations  # title, authors, year and DOI of papers, by OpenAlex id
     connect_model: ModelConnector
     stats: KnowledgeStats | None = None  # the papers and tables searched, for the chat header
+    sources: SourceReaders | None = None  # the same papers and tables, listed one by one
 
     def with_models(self, choice: ModelChoice) -> "Assistant":
         """This assistant reading and writing with the chosen models; the rest is shared."""
@@ -158,6 +182,19 @@ def build_assistant(
     def paper_citations(paper_ids: Sequence[str]) -> dict[str, PaperCitation]:
         return read_citations(client, papers_table, paper_ids) if paper_ids else {}
 
+    passages_by_paper = Counter(chunk.paper_id for chunk in store.chunks)
+    # Read on the first visit to the sources page rather than at startup, then kept until the
+    # API restarts, as the search index already is
+    sources = SourceReaders(
+        tables=cache(
+            lambda: describe_tables(
+                client, f"{data_project}.{catalogue_settings.dataset}", LOOKUP_SHEETS
+            )
+        ),
+        papers=cache(lambda: read_source_papers(client, papers_table, passages_by_paper)),
+        rows=lambda table_id, offset, limit: read_table_rows(client, table_id, offset, limit),
+    )
+
     return Assistant(
         reader=connect_model(reader_model or gateway.reader_model, False),
         read_prompt=load_prompt(routing.prompt_name),
@@ -173,8 +210,9 @@ def build_assistant(
         paper_citations=paper_citations,
         connect_model=connect_model,
         stats=KnowledgeStats(
-            papers=len({chunk.paper_id for chunk in store.chunks}),
+            papers=len(passages_by_paper),
             passages=store.size,
             tables=len(LOOKUP_SHEETS),
         ),
+        sources=sources,
     )
