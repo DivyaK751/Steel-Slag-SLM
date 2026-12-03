@@ -178,6 +178,52 @@ def test_chat_uses_the_profile_saved_for_the_session(client: TestClient) -> None
     assert "your EAF slag" in "".join(event.text for event in events if event.type == "token")
 
 
+FORM = {"message_type": "question", "search_query": "BOF slag in concrete"}
+
+
+def _echo_previous_client() -> TestClient:
+    """A client whose answer is the search query of the session's previous form."""
+
+    def echo_previous(
+        message: str, session: ChatSession, choice: ModelChoice
+    ) -> Iterator[ChatEvent]:
+        yield ChatEvent(
+            type="token", text=session.previous.search_query if session.previous else "none"
+        )
+        yield ChatEvent(type="done")
+
+    return TestClient(
+        create_app(answer=echo_previous, gateway=GATEWAY, stats=STATS, sources=SOURCES)
+    )
+
+
+def _answer(events: list[ChatEvent]) -> str:
+    return "".join(event.text for event in events if event.type == "token")
+
+
+def test_previous_form_refills_a_session_the_server_lost() -> None:
+    with _echo_previous_client() as client:
+        events = _chat(client, "and for EAF?", previous=FORM)
+
+    assert _answer(events) == "BOF slag in concrete"
+
+
+def test_previous_form_does_not_replace_the_session_s_own() -> None:
+    session_id = str(uuid4())
+    with _echo_previous_client() as client:
+        _chat(client, "Strength of BOF concrete?", session_id, previous=FORM)
+        events = _chat(client, "and for EAF?", session_id, previous={**FORM, "search_query": "old"})
+
+    assert _answer(events) == "BOF slag in concrete"
+
+
+def test_previous_form_that_does_not_read_is_ignored() -> None:
+    with _echo_previous_client() as client:
+        events = _chat(client, "and for EAF?", previous={"message_type": "not a type"})
+
+    assert _answer(events) == "none"
+
+
 def test_profile_options_list_every_slag_type_and_oxide(client: TestClient) -> None:
     options = client.get("/profile/options").json()
 

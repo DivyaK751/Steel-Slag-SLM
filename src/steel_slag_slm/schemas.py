@@ -3,7 +3,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -691,6 +691,9 @@ class ProcessTrace(BaseModel):
     lookup: LookupTrace | None = None
     search: SearchTrace | None = None
     evidence_chars: int  # length of the evidence text the answer model read
+    # The question's form (a QuestionForm, kept as JSON: schemas can't import it). The browser
+    # sends it back with the next message, so a follow-up still builds on it after a restart
+    form: dict[str, Any] | None = None
 
 
 class KnowledgeStats(BaseModel):

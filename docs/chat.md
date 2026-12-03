@@ -77,5 +77,12 @@ pages on hover; a label the evidence lacks is struck through.
   answer; clicking one starts a follow-up in the message box.
 - **Sources:** the papers an answer cites show as pills under it, the first five and then
   "+N more".
-- **Saved chat:** the chat being typed in is kept in the browser, so a reload shows it again.
+- **Chat history:** every chat is kept in the browser (IndexedDB, newest 100) and listed in
+  the sidebar under Today, Yesterday, Previous 7 days and Older. Its ⋯ menu renames or
+  deletes it; a reload reopens the chat that was shown.
+- **Background answers:** switching chats or starting a new one never stops an answer; it keeps
+  streaming into its own chat, with a spinner in the sidebar. **Stop** (the send button while
+  answering) ends it and keeps the text so far. Up to three answers run at once.
+- **Follow-ups after a restart:** each chat keeps its last question's form and sends it with the
+  next message, so "and for BOF?" still builds on it after the API restarts.
 - While the API starts, the page shows "Starting the assistant…" and loads once it is up.

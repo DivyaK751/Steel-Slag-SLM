@@ -101,7 +101,10 @@ function AssistantMessage({ message, onFollowUp }: MessageProps) {
   return (
     <div className={message.isError ? 'message message--assistant message--error' : 'message message--assistant'}>
       <div className="message-head">
-        <span className="message-author">{message.modelLabel ?? 'Assistant'}</span>
+        <span className="message-author">
+          {message.modelLabel ?? 'Assistant'}
+          {message.stopped && <span className="message-stopped"> · Stopped</span>}
+        </span>
         {hasProcess && (
           <div className="tabs answer-tabs" role="tablist">
             <button type="button" role="tab" aria-selected={tab === 'answer'} onClick={() => setTab('answer')}>

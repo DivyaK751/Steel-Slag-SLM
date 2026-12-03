@@ -6,7 +6,7 @@ Run with: uv run uvicorn backend.app:app --reload --port 8765
 import logging
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
-from typing import get_args
+from typing import Any, get_args
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
@@ -48,6 +48,8 @@ class ChatRequest(BaseModel):
     reader_model: str | None = None  # None: llm_gateway.reader_model
     answer_model: str | None = None  # None: llm_gateway.answer_model
     thinking: bool = False
+    # The chat's last question form, from its process trace; refills a session the server lost
+    previous: dict[str, Any] | None = None
 
 
 class ModelOption(BaseModel):
@@ -217,7 +219,8 @@ def create_app(
     @app.post("/chat")
     def chat(chat_request: ChatRequest, request: Request) -> StreamingResponse:
         choice = choose_models(chat_request, request.app.state.gateway)  # before streaming starts
-        session = request.app.state.sessions.get_or_create(chat_request.session_id)
+        sessions = request.app.state.sessions
+        session = sessions.get_or_create(chat_request.session_id, chat_request.previous)
         # A plain generator: Starlette runs it in a thread, so blocking model calls are fine
         events = stream_answer(request.app.state.answer, chat_request.message, session, choice)
         return StreamingResponse(events, media_type="text/event-stream", headers=SSE_HEADERS)

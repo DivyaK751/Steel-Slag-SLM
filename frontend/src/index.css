@@ -47,7 +47,19 @@ svg { flex-shrink: 0; }
 .chat-link > svg { margin-top: 0.2rem; color: var(--muted); }
 .chat-link > span { display: block; flex: 1; min-width: 0; }
 .chat-link-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-link-when { display: block; font-size: 0.78rem; color: var(--muted); }
+.chat-group-heading { margin: 0.55rem 0.7rem 0.15rem; font-family: inherit; font-size: 0.75rem; font-weight: 500; color: var(--muted); }
+.chat-empty { margin: 0.3rem 0.7rem; font-size: 0.85rem; color: var(--muted); }
+.chat-row { position: relative; }
+.chat-row .chat-link { padding-right: 3.6rem; }
+.chat-row-side { position: absolute; top: 0.45rem; right: 0.4rem; display: flex; align-items: center; gap: 0.35rem; }
+.chat-menu-button { width: 1.6rem; height: 1.6rem; padding: 0; line-height: 1; color: var(--muted); background: none; border: none; border-radius: 0.35rem; opacity: 0; }
+.chat-row:hover .chat-menu-button, .chat-menu-button:focus-visible, .chat-menu-button[aria-expanded='true'] { opacity: 1; }
+.chat-menu-button:hover { background: var(--border); }
+.chat-menu { position: absolute; top: 2.3rem; right: 0.4rem; z-index: 5; display: grid; min-width: 8rem; padding: 0.25rem; background: var(--surface); border: 1px solid var(--border); border-radius: 0.5rem; box-shadow: 0 4px 12px rgb(0 0 0 / 0.08); }
+.chat-menu button { padding: 0.4rem 0.6rem; text-align: left; background: none; border: none; border-radius: 0.35rem; }
+.chat-menu button:hover { background: var(--hover); }
+.chat-menu .is-danger { color: var(--error); }
+.chat-rename { width: 100%; padding: 0.5rem 0.7rem; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--accent-border); border-radius: 0.5rem; outline: none; }
 
 /* Chat */
 .chat { display: flex; flex-direction: column; min-width: 0; height: 100dvh; }
@@ -170,6 +182,9 @@ a.source-pill:hover { border-color: var(--accent-border); }
 [aria-checked='true'] .switch-knob { transform: translateX(0.9rem); }
 .thinking-switch:focus-visible { outline: 2px solid var(--accent-border); }
 .send-button { display: grid; place-items: center; width: 2.4rem; height: 2.4rem; margin-left: auto; color: var(--on-primary); background: var(--primary); border: none; border-radius: 0.6rem; }
+.stop-square { width: 0.75rem; height: 0.75rem; background: currentColor; border-radius: 0.15rem; }
+.composer-notice { margin: 0 0 0.4rem; font-size: 0.8rem; text-align: center; color: var(--muted); }
+.message-stopped { text-transform: none; letter-spacing: 0; }
 .disclaimer { margin: 0.5rem 0 0.9rem; font-size: 0.8rem; text-align: center; color: var(--muted); }
 
 /* Knowledge sources */

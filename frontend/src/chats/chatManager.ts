@@ -124,6 +124,7 @@ export function createChatManager(options: ChatManagerOptions = {}) {
   async function send(id: string, text: string, choice: ModelChoice | null, modelLabel: string) {
     if (!canSend(id) || !chats.has(id)) return
     const answer = { ...newMessage('assistant'), modelLabel }
+    const previous = chats.get(id)!.record.lastForm ?? null
     const controller = new AbortController()
     controllers.set(id, controller)
     change(id, (chat) => ({
@@ -141,11 +142,16 @@ export function createChatManager(options: ChatManagerOptions = {}) {
     const onEvent = (event: ChatEvent) => {
       // The status line shows until the first piece of the answer arrives
       change(id, (chat) => ({ ...chat, status: event.type === 'status' ? event.text : null }))
+      const form = event.process?.form
+      if (form?.message_type === 'question') {
+        // Like the backend, small talk keeps the earlier question for follow-ups
+        change(id, (chat) => ({ ...chat, record: { ...chat.record, lastForm: form } }))
+      }
       updateMessage(id, answer.id, (message) => applyEvent(message, event))
       saveSoon(id)
     }
     try {
-      await stream(id, text, choice, onEvent, controller.signal)
+      await stream(id, text, choice, onEvent, controller.signal, previous)
     } catch (error) {
       if (!controller.signal.aborted) {
         const message = error instanceof Error ? error.message : String(error)

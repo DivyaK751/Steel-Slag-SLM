@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import type { ChatEvent } from '../api/types'
+import type { ChatEvent, ProcessTrace } from '../api/types'
 import { createChatManager, MAX_STREAMING } from './chatManager'
 import { listChats, loadChat, saveChat } from './chatStore'
 import { memoryStore, type KeyValueStore } from './keyValue'
@@ -9,6 +9,7 @@ interface StreamCall {
   sessionId: string
   message: string
   signal: AbortSignal
+  previous: unknown
   emit: (event: Partial<ChatEvent>) => void
   finish: () => void
 }
@@ -22,11 +23,12 @@ function fakeStream() {
     _choice: unknown,
     onEvent: (event: ChatEvent) => void,
     signal: AbortSignal,
+    previous: unknown = null,
   ) =>
     new Promise<void>((resolve, reject) => {
       signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')))
       const emit = (event: Partial<ChatEvent>) => onEvent({ type: 'token', text: '', citations: [], ...event })
-      calls.push({ sessionId, message, signal, emit, finish: resolve })
+      calls.push({ sessionId, message, signal, previous, emit, finish: resolve })
     })
   return { stream, calls }
 }
@@ -163,6 +165,25 @@ describe('chat manager', () => {
     await manager.rename(id, '  BOF strength ')
 
     expect(manager.getSnapshot().chats[0].title).toBe('BOF strength')
+  })
+
+  it("sends the last question's form with the next message; small talk keeps it", async () => {
+    const { manager, calls } = setup()
+    const id = manager.getSnapshot().activeId
+    const answer = async (index: number, form: Record<string, unknown>) => {
+      calls[index].emit({ type: 'process', process: { form } as unknown as ProcessTrace })
+      calls[index].finish()
+      await flush()
+    }
+    const question = { message_type: 'question', search_query: 'BOF slag in concrete' }
+
+    void manager.send(id, 'Strength of BOF concrete?', null, 'Gemini')
+    await answer(0, question)
+    void manager.send(id, 'Thanks!', null, 'Gemini')
+    await answer(1, { message_type: 'small_talk', search_query: '' })
+    void manager.send(id, 'And for EAF?', null, 'Gemini')
+
+    expect(calls.map((call) => call.previous)).toEqual([null, question, question])
   })
 
   it('starts on the chat shown before a reload, listing every saved chat', async () => {

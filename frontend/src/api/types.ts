@@ -97,6 +97,7 @@ export interface ProcessTrace {
   } | null
   search: { query: string; passages: PassageTrace[] } | null
   evidence_chars: number
+  form?: Record<string, unknown> | null // the question's form; sent back as `previous`, never read here
 }
 
 export interface SlagProfile {

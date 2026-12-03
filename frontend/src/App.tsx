@@ -6,21 +6,19 @@ import type { KnowledgeStats } from './api/types'
 import { Composer } from './components/Composer'
 import { KnowledgeSources } from './components/KnowledgeSources'
 import { MessageList } from './components/MessageList'
-import { Sidebar, type ChatSummary } from './components/Sidebar'
+import { UNTITLED_CHAT } from './components/ChatRow'
+import { Sidebar } from './components/Sidebar'
 import { SlagProfilePage } from './components/SlagProfilePage'
 import { WelcomeScreen } from './components/WelcomeScreen'
-import { loadSavedChat, saveChat } from './hooks/savedChat'
-import { useChat } from './hooks/useChat'
+import { useChats } from './hooks/useChats'
 import { useModels } from './hooks/useModels'
 import { useProfile } from './hooks/useProfile'
 
-const LIVE_CHAT_ID = 'live' // the one chat in the list: the one being typed in now
-const NEW_CHAT_TITLE = 'New research chat'
-
 export default function App() {
-  const [saved] = useState(loadSavedChat) // the chat from before a reload, if any
-  const { sessionId, messages, status, isStreaming, send, newChat } = useChat(saved)
-  const { profile, syncError, save } = useProfile(sessionId)
+  const chats = useChats()
+  const { activeId, active } = chats
+  const { messages } = active.record
+  const { profile, syncError, save } = useProfile(activeId)
   const models = useModels()
   const isApiUp = models.models.length > 0
   const [stats, setStats] = useState<KnowledgeStats | null>(null)
@@ -37,36 +35,34 @@ export default function App() {
     }
   }, [isApiUp])
   const [page, setPage] = useState<'chat' | 'sources' | 'profile'>('chat')
-  const [liveTitle, setLiveTitle] = useState<string | null>(saved?.title ?? null)
   const [draft, setDraft] = useState<{ text: string; id: number } | null>(null) // a clicked suggestion
 
-  useEffect(() => {
-    // Keep the chat for the next reload
-    saveChat({ sessionId, title: liveTitle, messages })
-  }, [sessionId, liveTitle, messages])
-
-  const chatTitle = liveTitle ?? NEW_CHAT_TITLE
-  const chats: ChatSummary[] = [{ id: LIVE_CHAT_ID, title: chatTitle, when: 'Just now' }]
+  const chatTitle = active.record.title ?? UNTITLED_CHAT
 
   function startNewChat() {
-    newChat()
-    setLiveTitle(null)
+    chats.newChat() // an answer being written in the old chat keeps going
+    setPage('chat')
+  }
+
+  function openChat(id: string) {
+    void chats.open(id)
     setPage('chat')
   }
 
   function sendMessage(text: string) {
-    if (!liveTitle) setLiveTitle(text)
-    void send(text, models.choice, models.writerLabel)
+    void chats.send(activeId, text, models.choice, models.writerLabel)
   }
 
   return (
     <div className="app">
       <Sidebar
-        chats={chats}
-        activeChatId={page === 'chat' ? LIVE_CHAT_ID : null}
+        chats={chats.chats}
+        activeChatId={page === 'chat' ? activeId : null}
         page={page}
         onNewChat={startNewChat}
-        onOpenChat={() => setPage('chat')}
+        onOpenChat={openChat}
+        onRenameChat={(id, title) => void chats.rename(id, title)}
+        onDeleteChat={(id) => void chats.remove(id)}
         onOpenSources={() => setPage('sources')}
         onOpenProfile={() => setPage('profile')}
       />
@@ -91,12 +87,17 @@ export default function App() {
             ) : (
               <MessageList
                 messages={messages}
-                status={status}
+                status={active.status}
                 onFollowUp={(text) => setDraft({ text, id: Date.now() })}
               />
             )}
+            {chats.isAtLimit && !active.isStreaming && (
+              <p className="composer-notice">Three answers are being written; send when one finishes.</p>
+            )}
             <Composer
-              isDisabled={isStreaming}
+              isDisabled={!chats.canSend(activeId)}
+              isStreaming={active.isStreaming}
+              onStop={() => chats.stop(activeId)}
               models={models.models}
               readerId={models.readerId}
               writerId={models.writerId}

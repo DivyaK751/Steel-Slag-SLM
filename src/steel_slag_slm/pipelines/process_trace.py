@@ -158,4 +158,5 @@ def build_trace(prepared: PreparedEvidence) -> ProcessTrace:
         lookup=_lookup_trace(results.lookup, prepared.form) if results.lookup else None,
         search=_search_trace(results, prepared.evidence) if results.search_query else None,
         evidence_chars=len(prepared.evidence),
+        form=prepared.form.model_dump(mode="json"),
     )
