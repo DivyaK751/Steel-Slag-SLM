@@ -718,9 +718,14 @@ def load_figure_reading_settings(
     return FigureReadingSettings(**section)
 
 
-def load_paper_qa_settings(config_path: Path = BASE_CONFIG_PATH) -> PaperQaSettings:
-    """Build the question-writing agent's settings; the output folder is under the project."""
-    section = _agent_section(_read_base_config(config_path), "paper_qa")
+def load_paper_qa_settings(
+    config_path: Path = BASE_CONFIG_PATH, section_name: str = "paper_qa"
+) -> PaperQaSettings:
+    """Build the question-writing agent's settings; the output folder is under the project.
+
+    section_name "knowledge_qa" gives the settings for the key-fact questions.
+    """
+    section = _agent_section(_read_base_config(config_path), section_name)
     return PaperQaSettings(**{**section, "output_dir": PROJECT_ROOT / section["output_dir"]})
 
 

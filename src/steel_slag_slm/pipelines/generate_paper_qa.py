@@ -12,13 +12,14 @@ import logging
 import re
 import time
 from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from google.adk.runners import Runner
+from pydantic import BaseModel
 
 from steel_slag_slm.agents.paper_qa_writer import evidence_found, normalize_passage, write_paper_qa
 from steel_slag_slm.config import PaperQaSettings
@@ -29,7 +30,7 @@ from steel_slag_slm.llm.costs import estimate_cost_usd
 from steel_slag_slm.llm.prompts import PromptTemplate
 from steel_slag_slm.pipelines.gemini_batches import BatchState, run_in_rounds
 from steel_slag_slm.rag.chunking import build_chunks, figure_texts
-from steel_slag_slm.schemas import ParsedPaper
+from steel_slag_slm.schemas import PaperQuestionSet, ParsedPaper
 
 logger = logging.getLogger(__name__)
 # Sections left out of the text Gemini reads: they hold no findings to ask about
@@ -52,6 +53,7 @@ class PaperQaReport:
     evidence_missing: int = 0  # pairs with a passage the paper's text does not contain
     numbers_unbacked: int = 0  # pairs whose answer has a number its evidence lacks
     scopes: Counter[str] = field(default_factory=Counter)
+    angles: Counter[str] = field(default_factory=Counter)  # knowledge questions only
     spent_usd: float = 0.0
     stop_reason: str | None = None
 
@@ -65,6 +67,7 @@ class _Run:
     out_dir: Path
     titles: Mapping[str, str]
     state: BatchState
+    schema: type[BaseModel]
     drive: asyncio.Lock = field(default_factory=asyncio.Lock)  # Drive client is not thread-safe
     report: PaperQaReport = field(default_factory=PaperQaReport)
 
@@ -82,21 +85,28 @@ def run_paper_qa(
     shard: tuple[int, int] = (1, 1),
     max_run_usd: float | None = None,
     titles: Mapping[str, str] | None = None,
+    schema: type[BaseModel] = PaperQuestionSet,
+    keep_paper: Callable[[str], bool] | None = None,
 ) -> PaperQaReport:
     """Write question-answer pairs for the parsed papers not done yet, or only paper_ids.
 
     shard (k, n) keeps every n-th paper starting at the k-th, so n processes can split the
-    corpus. max_papers counts papers still to do, after the shard is taken.
+    corpus. max_papers counts papers still to do, after the shard is taken. schema is the
+    answer's shape the prompt asks for; any field besides "questions" (such as a paper's
+    key facts) is saved beside them. keep_paper, if given, keeps only the paper IDs it
+    accepts (e.g. the training split's), before max_papers is applied.
 
     Raises:
         ValueError: If a requested paper is not parsed in this folder.
     """
     index = parsed_index.load_index(service, parsed_folder_id, index_file_name)
     papers = select_papers(index, paper_ids, shard)
+    if keep_paper is not None:
+        papers = [paper for paper in papers if keep_paper(paper[0])]
     done = {paper_id for paper_id, _ in papers if is_done(out_dir / f"{paper_id}.json", prompt)}
     todo = [paper for paper in papers if paper[0] not in done][:max_papers]
     state = BatchState(max_run_usd)
-    run = _Run(service, runner, prompt, settings, out_dir, titles or {}, state)
+    run = _Run(service, runner, prompt, settings, out_dir, titles or {}, state, schema)
     out_dir.mkdir(parents=True, exist_ok=True)
     logger.info("Writing question-answer pairs for %d papers", len(todo))
     asyncio.run(
@@ -191,7 +201,9 @@ async def _write_paper(run: _Run, paper_id: str, entry: Mapping[str, Any]) -> st
         return "not_started"
     started = time.monotonic()
     try:
-        answer = await write_paper_qa(run.runner, run.prompt, fields, run.settings.call_timeout_s)
+        answer = await write_paper_qa(
+            run.runner, run.prompt, fields, run.settings.call_timeout_s, run.schema
+        )
     except Exception as error:
         # Errors reaching Gemini (quota, outage, timeout) or bad answers: retried in a later round
         run.state.failed()
@@ -209,8 +221,12 @@ async def _write_paper(run: _Run, paper_id: str, entry: Mapping[str, Any]) -> st
     for question in answer.result.questions:
         found = evidence_found(question.evidence, source)
         run.report.evidence_missing += not (found and all(found))
-        run.report.numbers_unbacked += not numbers_are_backed(question.model_dump())
+        # A "calculate" answer computes a new number from the values it quotes
+        if getattr(question, "angle", None) != "calculate":
+            run.report.numbers_unbacked += not numbers_are_backed(question.model_dump())
         run.report.scopes[question.scope] += 1
+        if angle := getattr(question, "angle", None):
+            run.report.angles[angle] += 1
         questions.append({**question.model_dump(), "evidence_found": found})
     run.report.questions += len(questions)
     record = {
@@ -224,6 +240,7 @@ async def _write_paper(run: _Run, paper_id: str, entry: Mapping[str, Any]) -> st
         "truncated": truncated,
         "seconds": round(time.monotonic() - started, 1),
         "cost_usd": round(cost, 4),
+        **answer_extras(answer.result, source),
         "questions": questions,
     }
     path = run.out_dir / f"{paper_id}.json"
@@ -232,6 +249,14 @@ async def _write_paper(run: _Run, paper_id: str, entry: Mapping[str, Any]) -> st
     partial.replace(path)
     logger.info("%s: %d pairs (%.0f s, $%.3f)", paper_id, len(questions), record["seconds"], cost)
     return "written" if questions else "no_questions"
+
+
+def answer_extras(result: BaseModel, normalized_source: str) -> dict[str, Any]:
+    """Return the answer's fields besides its questions; facts get their evidence checked."""
+    fields = result.model_dump(exclude={"questions"})
+    for fact in fields.get("facts", []):
+        fact["evidence_found"] = evidence_found(fact["evidence"], normalized_source)
+    return fields
 
 
 _OUTCOMES = (
@@ -253,6 +278,8 @@ def format_paper_qa_summary(report: PaperQaReport, out_dir: Path) -> str:
     lines.append(f"Pairs written: {report.questions}")
     if report.questions:
         lines.append("  " + ", ".join(f"{count} {scope}" for scope, count in report.scopes.items()))
+    if report.angles:
+        lines.append("  " + ", ".join(f"{count} {angle}" for angle, count in report.angles.items()))
     if report.evidence_missing:
         lines.append(f"  {report.evidence_missing} with evidence not found verbatim in the paper")
     if report.numbers_unbacked:

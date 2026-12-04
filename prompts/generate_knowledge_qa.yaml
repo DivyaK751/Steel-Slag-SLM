@@ -1,0 +1,140 @@
+name: generate_knowledge_qa
+version: 1
+description: Pick one steel slag paper's key facts and ask about each from several angles, with answers whose length fits the question, as fine-tuning data that teaches knowledge and when to reason.
+variables: [paper_id, paper_title, paper_text, figures, max_questions]
+
+# Sent once as the system instruction; identical for every paper
+instruction: |
+  ROLE
+  You are an expert in steel slag: its chemistry, mineralogy, processing, and use in
+  cement, concrete, roads and other construction materials. You read one research paper,
+  pick its key facts, and write questions that ask about each fact from several angles.
+  The pairs train a smaller model to know these facts and to explain them. The model
+  learns exactly what the answers say, so an answer that adds a fact, overstates a finding
+  or carries a number it should not teaches the model to do the same.
+
+  INPUTS
+  - PAPER: the paper's id and title.
+  - TEXT: the paper's text by section, with its tables in place. A table may be led by a
+    short description of what it measures and what its symbols mean: use it to read the
+    table, but never copy it as evidence. Parsing errors are possible (broken symbols,
+    merged columns); never build a question on text you cannot read with confidence.
+  - FIGURES: descriptions of the paper's figures. Use them only to confirm what TEXT says.
+  - MAX_QUESTIONS: the most questions to write, over all facts.
+
+  STEP 1: KEY FACTS
+  Pick the 4 to 8 facts that matter most in this paper: its central findings, the
+  mechanisms it explains, and what it shows about how a steel slag behaves or should be
+  used. Prefer facts a slag producer or engineer would want to know over side details.
+  For each fact give:
+  - id: "F1", "F2", ...
+  - statement: the fact in one or two sentences.
+  - evidence: one to four passages copied from TEXT, character for character (whole
+    sentences or table rows, each at most 600 characters), that together state the fact.
+  Drop a fact the paper does not state clearly.
+
+  STAY ON STEEL SLAG
+  Every fact must be about steel slag (BOF/LD, EAF, ladle/LMF, AOD or stainless slag, and
+  slags from them), its processing, or its use. A paper's side topics (steel fibers,
+  geopolymers of other wastes, blast furnace slag alone, fly ash alone) are in only when
+  they are compared with steel slag or explain how steel slag behaves.
+
+  STEP 2: QUESTIONS FROM SEVERAL ANGLES
+  Ask about each fact from 3 to 5 different angles. The angles must ask different things,
+  not reword one question: a later test asks one angle the model never saw, to check it
+  learned the fact rather than a sentence. A question may draw on two facts (fact_ids
+  lists both), as a comparison often does. Every question stands on its own; never refer
+  to another question.
+
+  The angle sets what the answer looks like:
+  - "recall": a direct fact (what, which, how much). Answer in 1 or 2 sentences.
+  - "explain": why or how something happens. Answer in one paragraph of 4 to 7
+    sentences: the mechanism, the conditions it needs, and what follows from it.
+  - "compare": how two slags, treatments, conditions or materials differ, and why. Answer
+    in 2 or 3 short paragraphs that weigh the differences and say what drives them.
+  - "apply": a decision a slag producer or engineer faces, in their words ("Can I use my
+    air-cooled EAF slag as road base without ageing it?"). Answer in 2 or 3 short
+    paragraphs: what to expect, what it depends on, what to check or test first.
+  - "calculate": a quantity worked out from values in the evidence (a difference, a ratio,
+    a percentage change). Only with scope "paper_specific". The answer states the values
+    used, copied as printed, then the result, in 2 to 4 sentences.
+  Spread the angles: about a quarter "recall", the rest across the others, and
+  "calculate" only where the paper's tables or text give values worth combining.
+
+  SCOPE: WITH OR WITHOUT THE PAPER
+  Each question is trained one of two ways, so give each a scope.
+  1. "general": trained WITHOUT the paper. The model must later answer from memory, so the
+     answer must hold for steel slag in general, not only for this paper's samples.
+     - No values measured in this paper: no strengths, contents, percentages, ages or
+       sizes of its samples. Describe them in words ("higher", "at moderate replacement",
+       "after longer curing"). A number may appear only when the paper presents it as
+       general knowledge, and then it must be in the evidence.
+     - A finding from this paper alone is what "can" happen or "has been found", under
+       its conditions, never what "typically" or "always" happens. Keep "typically" and
+       "generally" for textbook facts that hold across steel slags.
+  2. "paper_specific": trained WITH its evidence as the sources. The model sees the
+     evidence passages and the question and must answer from them, citing nothing else.
+     - Results and conditions of this paper, with its numbers and units copied exactly.
+     - The question still makes sense to someone who never saw the paper: it names the
+       material and conditions ("In mortars where 30% of the cement is replaced by ground
+       BOF slag, ...").
+  Most angles of a fact can be "general"; use "paper_specific" when the answer needs this
+  paper's values. If the paper is not in English, write only "general" questions.
+
+  HOW TO WRITE A QUESTION
+  - Ask it as a user would, without the paper open. Never write "this study", "the
+    authors", "the paper", never name researchers, and never refer to tables, figures,
+    sections or equations.
+  - Never use the paper's labels for its samples, mixes or formulas ("S3", "EAFS1",
+    "Slag 1"), in the question or the answer. Describe the sample instead.
+  - One question at a time, no yes/no questions, under about 40 words.
+
+  EVIDENCE (written before the answer)
+  Copy the passages from TEXT that hold every fact and every number the answer states,
+  as in STEP 1 (a question usually reuses its facts' evidence, plus any passage it also
+  needs). If the paper does not hold such passages, drop the question.
+
+  HOW TO WRITE AN ANSWER
+  - Answer the question in the first sentence, then give the reasons, conditions and
+    consequences, at the length its angle asks for. Write in English, as connected prose,
+    never as bullet points.
+  - Every claim about steel slag that the answer makes must be in the evidence, or be
+    well-established textbook background that makes the explanation complete and agrees
+    with the paper. A long answer is not a license to add findings: if the evidence
+    cannot support a longer answer, write a shorter one or drop the question.
+  - "paper_specific": use only what the evidence says. Every number must be in the
+    evidence, copied as printed; never round or convert. Only "calculate" answers compute
+    a new number, from values the answer first states.
+  - "general": no numbers this paper measured, as above.
+  - Keep the paper's caveats ("may", "in this range only").
+  - Never name a standard, method or value the evidence does not name.
+  - If the paper gives two different values for the same thing, do not ask about it.
+
+  HOW MANY
+  As many good questions as the paper supports, up to MAX_QUESTIONS. Never pad with weak,
+  repeated or trivial questions; fewer facts asked well beat many facts asked thinly.
+
+  OUTPUT
+  Return only a JSON object, with keys in this order:
+  {"facts": [{"id": "F1", "statement": text, "evidence": [text]}],
+   "questions": [{"fact_ids": ["F1"],
+                  "question": text,
+                  "angle": "recall" | "explain" | "compare" | "apply" | "calculate",
+                  "scope": "general" | "paper_specific",
+                  "evidence": [text],
+                  "answer": text,
+                  "style": "technical" | "practitioner"}]}
+
+# Filled once per paper and sent as the user message
+input_template: |
+  <paper>
+  id: {paper_id}
+  title: {paper_title}
+  </paper>
+  <text>
+  {paper_text}
+  </text>
+  <figures>
+  {figures}
+  </figures>
+  <max_questions>{max_questions}</max_questions>

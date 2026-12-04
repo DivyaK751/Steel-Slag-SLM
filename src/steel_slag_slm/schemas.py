@@ -613,6 +613,34 @@ class PaperQuestionSet(BaseModel):
     questions: list[PaperQuestion] = Field(default_factory=list)
 
 
+class KeyFact(BaseModel):
+    """One key fact of a paper, with the passages that state it."""
+
+    id: str  # "F1", "F2", ...; questions point to it
+    statement: str
+    evidence: list[str] = Field(default_factory=list)  # passages copied from the paper
+
+
+class KnowledgeQuestion(BaseModel):
+    """One question about a paper's key facts, asked from one angle."""
+
+    fact_ids: list[str] = Field(default_factory=list)
+    question: str
+    # The angle sets the answer's length, and whether the model is taught to reason first
+    angle: Literal["recall", "explain", "compare", "apply", "calculate"]
+    scope: Literal["general", "paper_specific"]  # as in PaperQuestion
+    evidence: list[str] = Field(default_factory=list)
+    answer: str
+    style: Literal["technical", "practitioner"]
+
+
+class KnowledgeQuestionSet(BaseModel):
+    """One paper's key facts and the questions asked about them."""
+
+    facts: list[KeyFact] = Field(default_factory=list)
+    questions: list[KnowledgeQuestion] = Field(default_factory=list)
+
+
 class GeneralizedPair(BaseModel):
     """One paper-specific pair rewritten as general knowledge, or skipped."""
 

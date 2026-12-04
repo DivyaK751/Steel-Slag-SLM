@@ -3,9 +3,11 @@ and rewrite paper-specific pairs as general knowledge."""
 
 import re
 import unicodedata
+from typing import Any
 
 from google.adk.agents import LlmAgent
 from google.adk.runners import Runner
+from pydantic import BaseModel
 
 from steel_slag_slm.agents.runner import (
     StructuredAnswer,
@@ -23,9 +25,13 @@ _MARKUP = re.compile(r"[|*_#`]")
 _DASHES = str.maketrans({"–": "-", "—": "-", "−": "-", "‐": "-"})
 
 
-def build_paper_qa_agent(settings: PaperQaSettings, prompt: PromptTemplate) -> LlmAgent:
-    """Create the question-writing agent from its settings and prompt."""
-    return build_structured_agent(AGENT_NAME, settings, prompt.instruction, PaperQuestionSet)
+def build_paper_qa_agent(
+    settings: PaperQaSettings,
+    prompt: PromptTemplate,
+    schema: type[BaseModel] = PaperQuestionSet,
+) -> LlmAgent:
+    """Create the question-writing agent; schema is the shape its prompt asks for."""
+    return build_structured_agent(AGENT_NAME, settings, prompt.instruction, schema)
 
 
 async def write_paper_qa(
@@ -33,7 +39,8 @@ async def write_paper_qa(
     prompt: PromptTemplate,
     fields: dict[str, str],
     timeout_s: float,
-) -> StructuredAnswer[PaperQuestionSet]:
+    schema: type[BaseModel] = PaperQuestionSet,
+) -> StructuredAnswer[Any]:
     """Ask Gemini for one paper's question-answer pairs; fields fill the prompt's variables.
 
     Raises:
@@ -41,7 +48,7 @@ async def write_paper_qa(
         TimeoutError: If the last attempt took longer than timeout_s.
     """
     message = prompt.render_input(**fields)
-    return await run_structured_with_retry(runner, message, PaperQuestionSet, timeout_s)
+    return await run_structured_with_retry(runner, message, schema, timeout_s)
 
 
 def build_qa_generalizer_agent(

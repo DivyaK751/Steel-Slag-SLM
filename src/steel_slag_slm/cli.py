@@ -99,6 +99,7 @@ from steel_slag_slm.pipelines.background_figure_reader import BackgroundFigureRe
 from steel_slag_slm.pipelines.build_index import run_build_index
 from steel_slag_slm.pipelines.build_sft_dataset import (
     format_sft_dataset_summary,
+    paper_split,
     run_build_sft_dataset,
 )
 from steel_slag_slm.pipelines.build_slag_catalogue import run_catalogue_build
@@ -140,7 +141,7 @@ from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.rag.token_budget import load_token_budget
-from steel_slag_slm.schemas import ChunkKind, ExtractionRun
+from steel_slag_slm.schemas import ChunkKind, ExtractionRun, KnowledgeQuestionSet, PaperQuestionSet
 
 logger = logging.getLogger(__name__)
 
@@ -605,6 +606,17 @@ def generate_paper_qa() -> None:
     )
     parser.add_argument("--out-dir", type=Path, default=None, help="default: paper_qa.output_dir")
     parser.add_argument("--parsed-folder", default=None, help="default: the configured one")
+    parser.add_argument(
+        "--knowledge",
+        action="store_true",
+        help="ask about each paper's key facts from several angles (settings: knowledge_qa)",
+    )
+    parser.add_argument(
+        "--split",
+        choices=("train", "val", "test"),
+        default=None,
+        help="only papers in this fine-tuning split (as build-sft-dataset assigns them)",
+    )
     args = parser.parse_args()
     shard = _parse_shard(parser, args.shard)
     for flag, value in (
@@ -620,7 +632,7 @@ def generate_paper_qa() -> None:
     logging.getLogger("google_adk").setLevel(logging.CRITICAL)
 
     gcp = load_gcp_settings()
-    settings = load_paper_qa_settings()
+    settings = load_paper_qa_settings(section_name="knowledge_qa" if args.knowledge else "paper_qa")
     if args.concurrency is not None:
         settings = settings.model_copy(update={"max_concurrency": args.concurrency})
     drive_service, parsed_folder_id = connect_to_parsed_folder(args.parsed_folder)
@@ -630,12 +642,14 @@ def generate_paper_qa() -> None:
         os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(gcp.credentials_file)
     prompt = load_prompt(settings.prompt_name)
     out_dir = args.out_dir or settings.output_dir
+    schema = KnowledgeQuestionSet if args.knowledge else PaperQuestionSet
+    keep_paper = _in_split(args.split) if args.split is not None else None
     try:
         report = run_paper_qa(
             drive_service,
             parsed_folder_id,
             load_pdf_parsing_settings().index_file_name,
-            build_runner(build_paper_qa_agent(settings, prompt)),
+            build_runner(build_paper_qa_agent(settings, prompt, schema)),
             prompt,
             settings,
             out_dir,
@@ -646,6 +660,8 @@ def generate_paper_qa() -> None:
                 args.max_gemini_usd if args.max_gemini_usd is not None else settings.max_run_usd
             ),
             titles=titles,
+            schema=schema,
+            keep_paper=keep_paper,
         )
     except ValueError as error:
         parser.error(str(error))
@@ -791,6 +807,14 @@ def chat_sft() -> None:
     models = ["finetuned", "base"] if args.both else ["base"] if args.base else ["finetuned"]
     passages = read_passages(args.sources) if args.sources else None
     run_chat(load_sft_comparison_settings(), models, passages, args.question)
+
+
+def _in_split(split: str) -> Callable[[str], bool]:
+    """Return a test for whether a paper ID falls in a fine-tuning split."""
+    dataset = load_sft_dataset_settings()
+    return lambda paper_id: (
+        paper_split(paper_id, dataset.val_percent, dataset.test_percent) == split
+    )
 
 
 def _parse_shard(parser: argparse.ArgumentParser, text: str) -> tuple[int, int]:

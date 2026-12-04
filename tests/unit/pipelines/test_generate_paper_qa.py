@@ -5,8 +5,13 @@ import pytest
 
 from steel_slag_slm.agents.paper_qa_writer import evidence_found, normalize_passage
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
-from steel_slag_slm.pipelines.generate_paper_qa import is_done, paper_text, select_papers
-from steel_slag_slm.schemas import ParsedPaper
+from steel_slag_slm.pipelines.generate_paper_qa import (
+    answer_extras,
+    is_done,
+    paper_text,
+    select_papers,
+)
+from steel_slag_slm.schemas import KeyFact, KnowledgeQuestionSet, PaperQuestionSet, ParsedPaper
 
 PROMPT = PromptTemplate("generate_paper_qa", 3, "d", "i", "{x}", ("x",))
 
@@ -72,3 +77,25 @@ def test_is_done_needs_the_same_prompt_version(tmp_path: Path) -> None:
 
     path.write_text(json.dumps({"prompt_name": "generate_paper_qa", "prompt_version": 3}))
     assert is_done(path, PROMPT)
+
+
+def test_knowledge_prompt_fills_the_same_fields_as_the_pairs_prompt() -> None:
+    knowledge = load_prompt("generate_knowledge_qa")
+
+    assert set(knowledge.variables) == set(load_prompt("generate_paper_qa").variables)
+
+
+def test_answer_extras_keep_key_facts_with_their_evidence_checked() -> None:
+    answer = KnowledgeQuestionSet(
+        facts=[KeyFact(id="F1", statement="s", evidence=["Free lime hydrates.", "Made up."])]
+    )
+
+    extras = answer_extras(answer, normalize_passage("Free lime hydrates. It expands."))
+
+    assert extras == {
+        "facts": [{
+            "id": "F1", "statement": "s", "evidence": ["Free lime hydrates.", "Made up."],
+            "evidence_found": [True, False],
+        }]
+    }  # fmt: skip
+    assert answer_extras(PaperQuestionSet(), "") == {}

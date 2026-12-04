@@ -482,6 +482,25 @@ paper_qa:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
 
+# Key facts of a paper asked from several angles (recall, explain, compare, apply,
+# calculate), with answers whose length fits the angle: data to teach knowledge and when to
+# reason. Same agent and pipeline as paper_qa (generate-paper-qa --knowledge)
+knowledge_qa:
+  prompt_name: generate_knowledge_qa
+  model: null  # null = use llm.model
+  thinking_level: medium
+  max_concurrency: 8
+  # More and longer answers than paper_qa, so a call takes longer
+  call_timeout_s: 420
+  max_questions: 30
+  max_paper_chars: 200000
+  output_dir: data/interim/knowledge_qa
+  # A pilot on 100 papers comes first; this caps any one run
+  max_run_usd: 10
+  prices:
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
+
 paper_qa_general:
   prompt_name: generalize_paper_qa
   model: null  # null = use llm.model
