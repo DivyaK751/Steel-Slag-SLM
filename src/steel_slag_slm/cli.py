@@ -85,7 +85,7 @@ from steel_slag_slm.evaluation.extraction_report import (
 from steel_slag_slm.evaluation.figure_checks import total_checks
 from steel_slag_slm.evaluation.value_metrics import count_values
 from steel_slag_slm.exceptions import PapersNotFoundError, PromotionError
-from steel_slag_slm.llm.gateway import GatewayClient
+from steel_slag_slm.llm.gateway import GatewayClient, GatewayReranker
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
 from steel_slag_slm.pipelines.assistant_setup import build_assistant
 from steel_slag_slm.pipelines.background_figure_reader import BackgroundFigureReader
@@ -121,7 +121,7 @@ from steel_slag_slm.pipelines.screen_papers import run_screening
 from steel_slag_slm.pipelines.search_index import run_search
 from steel_slag_slm.pipelines.sync_registry import run_registry_sync
 from steel_slag_slm.rag.embeddings import Embedder
-from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
+from steel_slag_slm.rag.retrieval import TwoStageRetriever
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.rag.token_budget import load_token_budget
 from steel_slag_slm.schemas import ChunkKind, ExtractionRun
@@ -951,7 +951,7 @@ def _index_parsed_folder(
         rebuild,
         titles,
         index_folder_id(drive_service, parsed_folder_name),
-        load_token_budget(settings.reranker, settings.table_max_tokens),
+        load_token_budget(settings.reranker_tokenizer, settings.table_max_tokens),
     )
     print("Index summary:", dict(outcomes))
     # Papers the parser skipped on purpose are expected; anything else missing counts
@@ -981,7 +981,7 @@ def search_index() -> None:
         drive_service,
         index_folder_id(drive_service, args.parsed_folder),
         Embedder(settings.model),
-        CrossEncoderScorer(settings.reranker),
+        GatewayReranker(load_llm_gateway_settings(), settings.reranker),
         args.query,
         args.top_k,
         kinds,
@@ -1027,7 +1027,7 @@ def evaluate_retrieval() -> None:
     _setup_logging()
     settings = load_embedding_settings()
     encoder = Embedder(settings.model)
-    scorer = CrossEncoderScorer(settings.reranker)
+    scorer = GatewayReranker(load_llm_gateway_settings(), settings.reranker)
     if args.papers_dir is not None:
         titles = json.loads(args.titles.read_text(encoding="utf-8")) if args.titles else {}
         eval_set, report = run_corpus_eval(
@@ -1037,7 +1037,7 @@ def evaluate_retrieval() -> None:
             settings,
             encoder,
             scorer,
-            load_token_budget(settings.reranker, settings.table_max_tokens),
+            load_token_budget(settings.reranker_tokenizer, settings.table_max_tokens),
         )
     else:
         eval_set = load_retrieval_eval_set(args.eval_set)

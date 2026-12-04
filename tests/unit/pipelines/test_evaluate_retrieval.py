@@ -16,6 +16,7 @@ from steel_slag_slm.schemas import Chunk
 
 SETTINGS = EmbeddingSettings(
     model="model-a",
+    gateway_model="gateway-a",
     query_prefix="",
     chunk_max_chars=800,
     table_max_chars=1500,
@@ -24,6 +25,7 @@ SETTINGS = EmbeddingSettings(
     top_k=3,
     index_folder_name="_search_index",
     reranker="reranker-a",
+    reranker_tokenizer="tokenizer-a",
     top_papers=5,
     candidates=10,
 )

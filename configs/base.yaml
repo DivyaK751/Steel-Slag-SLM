@@ -402,6 +402,9 @@ evaluation:
 embedding:
   # Local sentence-transformers model; its vectors are only comparable with the same model
   model: BAAI/bge-small-en-v1.5
+  # The same model served by the LLM gateway at /v1/embeddings; the chat embeds questions
+  # with it, so the API needs no local model (the index is still built with `model`)
+  gateway_model: bge-small-en-v1.5
   # bge models expect this text in front of search queries (not in front of passages)
   query_prefix: "Represent this sentence for searching relevant passages: "
   # Text chunks are packed from paragraphs up to this many characters
@@ -418,9 +421,12 @@ embedding:
   top_k: 5
   # Indexes live in <shared Drive folder>/<this>/<parsed folder name>/_embeddings/
   index_folder_name: _search_index
-  # Search finds papers with embeddings + BM25, then this cross-encoder orders every chunk of
-  # the top papers (see docs/retrieval_experiments.md for how these were chosen)
-  reranker: BAAI/bge-reranker-v2-m3
+  # Search finds papers with embeddings + BM25, then this reranker orders every chunk of
+  # the top papers (see docs/retrieval_experiments.md for how these were chosen). It is the
+  # team's fine-tuned bge-reranker-v2-m3, served by the LLM gateway at /v1/rerank
+  reranker: bge-reranker-v2-m3
+  # The reranker's tokenizer (only the tokenizer is downloaded), to count table_max_tokens
+  reranker_tokenizer: BAAI/bge-reranker-v2-m3
   top_papers: 5
   candidates: 100
 

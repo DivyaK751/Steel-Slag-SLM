@@ -87,7 +87,9 @@ class PdfParsingSettings(BaseModel):
 class EmbeddingSettings(BaseModel):
     """How parsed papers are chunked, embedded and stored in Drive."""
 
-    model: str
+    model: str  # local sentence-transformers model the index is built with
+    # The same model as served by the LLM gateway, which embeds chat questions
+    gateway_model: str
     query_prefix: str
     chunk_max_chars: int
     table_max_chars: int
@@ -97,7 +99,8 @@ class EmbeddingSettings(BaseModel):
     # Folder in the shared Drive folder that holds one search index per parsed folder, so
     # anyone with access to the project folder can build and update an index
     index_folder_name: str
-    reranker: str  # cross-encoder that orders the passages of the papers search found
+    reranker: str  # gateway model that orders the passages of the papers search found
+    reranker_tokenizer: str  # Hugging Face tokenizer the reranker uses, for table_max_tokens
     top_papers: int  # papers whose chunks are all reranked
     candidates: int  # chunks each first-stage ranking (embedding, keywords) contributes
 

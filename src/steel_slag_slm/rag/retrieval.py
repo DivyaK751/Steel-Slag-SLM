@@ -1,8 +1,9 @@
 """Two-stage retrieval: hybrid search finds the papers, a reranker orders their passages.
 
 Stage 1 fuses the embedding ranking with a BM25 keyword ranking (reciprocal rank fusion) and
-keeps the papers of the best-ranked chunks. Stage 2 has a cross-encoder read the question with
-every chunk of those papers, each preceded by its paper's title, and sorts them by its score.
+keeps the papers of the best-ranked chunks. Stage 2 has a reranker (served by the LLM gateway)
+read the question with every chunk of those papers, each preceded by its paper's title, and
+sorts them by its score.
 """
 
 import re
@@ -30,37 +31,6 @@ class PassageScorer(Protocol):
     """Anything that scores how well each passage answers a question (higher is better)."""
 
     def score(self, query: str, passages: Sequence[str]) -> np.ndarray: ...
-
-
-def reranker_device() -> str:
-    """The fastest device here: an NVIDIA GPU, then Apple's GPU (mps), then the CPU.
-
-    On a Mac the CPU takes minutes to rerank one search; mps takes about 30 seconds.
-    """
-    # Imported here: torch is slow to load and only the reranker needs it
-    import torch
-
-    if torch.cuda.is_available():
-        return "cuda"
-    if torch.backends.mps.is_available():
-        return "mps"
-    return "cpu"
-
-
-class CrossEncoderScorer:
-    """A sentence-transformers cross-encoder, on the GPU in half precision when there is one."""
-
-    def __init__(self, model_name: str) -> None:
-        from sentence_transformers import CrossEncoder
-
-        device = reranker_device()
-        self._model = CrossEncoder(model_name, max_length=512, device=device)
-        if device != "cpu":  # half precision gives the same ranking on a GPU, much faster
-            self._model.model.half()
-
-    def score(self, query: str, passages: Sequence[str]) -> np.ndarray:
-        pairs = [(query, passage) for passage in passages]
-        return np.asarray(self._model.predict(pairs, batch_size=64), dtype=np.float32)
 
 
 class TwoStageRetriever:

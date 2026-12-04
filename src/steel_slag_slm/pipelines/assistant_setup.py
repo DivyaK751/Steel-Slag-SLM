@@ -30,7 +30,13 @@ from steel_slag_slm.data.knowledge_sources import (
     read_table_rows,
 )
 from steel_slag_slm.data.paper_registry import build_bigquery_client, read_citations
-from steel_slag_slm.llm.gateway import GatewayClient, JsonModel, connect
+from steel_slag_slm.llm.gateway import (
+    GatewayClient,
+    GatewayEncoder,
+    GatewayReranker,
+    JsonModel,
+    connect,
+)
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
 from steel_slag_slm.pipelines.drive_folders import connect_to_parsed_folder, index_folder_id
 from steel_slag_slm.pipelines.prepare_evidence import (
@@ -39,8 +45,7 @@ from steel_slag_slm.pipelines.prepare_evidence import (
     load_form_columns,
     prepare_steps,
 )
-from steel_slag_slm.rag.embeddings import Embedder
-from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
+from steel_slag_slm.rag.retrieval import TwoStageRetriever
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.rag.slag_lookup import LOOKUP_SHEETS
 from steel_slag_slm.schemas import (
@@ -144,8 +149,9 @@ def build_assistant(
     gateway = load_llm_gateway_settings()
     answer_settings = load_answer_settings()
 
+    sdk = connect(gateway)  # one connection pool for every model the chat switches to
     drive_service, _ = connect_to_parsed_folder(parsed_folder)
-    encoder = Embedder(embedding.model)
+    encoder = GatewayEncoder(gateway, embedding.gateway_model, sdk)
     store = load_store(
         drive_service,
         index_folder_id(drive_service, parsed_folder),
@@ -155,7 +161,7 @@ def build_assistant(
     retriever = TwoStageRetriever(
         store,
         encoder,
-        CrossEncoderScorer(embedding.reranker),
+        GatewayReranker(gateway, embedding.reranker),
         embedding.query_prefix,
         embedding.top_papers,
         embedding.candidates,
@@ -174,7 +180,6 @@ def build_assistant(
         data_project,
     )
     papers_table = load_papers_table()
-    sdk = connect(gateway)  # one connection pool for every model the chat switches to
 
     def connect_model(model: str, thinking: bool) -> GatewayClient:
         return GatewayClient(gateway, model, sdk, thinking)
