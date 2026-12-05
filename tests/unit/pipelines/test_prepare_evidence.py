@@ -12,7 +12,7 @@ from steel_slag_slm.schemas import Chunk
 SETTINGS = QuestionRoutingSettings(
     prompt_name="read_question",
     examples_name="read_question_examples", examples_k=6,
-    max_listed_values=12, search_top_k=15, evidence_max_chars=9000,
+    max_listed_values=12, search_top_k=15, passages_max_chars=9000, tables_max_chars=9000,
 )  # fmt: skip
 HIT = SearchHit(0.9, Chunk("W7", "text", "Results", "Strength at 14 days was 31 MPa.", 0))
 

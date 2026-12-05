@@ -180,5 +180,13 @@ def prepare_steps(
     )
     for tool in steps:
         yield PreparedEvidence(form, plan, results, "", read_seconds, is_read, tool)
-    evidence = build_evidence(question, plan, form, results, settings.evidence_max_chars)
+    evidence = build_evidence(
+        question,
+        plan,
+        form,
+        results,
+        columns,
+        settings.passages_max_chars,
+        settings.tables_max_chars,
+    )
     yield PreparedEvidence(form, plan, results, evidence, read_seconds, is_read)

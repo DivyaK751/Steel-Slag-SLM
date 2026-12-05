@@ -13,7 +13,7 @@ from steel_slag_slm.schemas import Chunk
 
 ROUTING = QuestionRoutingSettings(
     prompt_name="read_question", examples_name="read_question_examples", examples_k=6,
-    max_listed_values=12, search_top_k=15, evidence_max_chars=9000,
+    max_listed_values=12, search_top_k=15, passages_max_chars=9000, tables_max_chars=9000,
 )  # fmt: skip
 SLAG_TYPE = "concrete_performance.steel_slag_type"
 REPLACEMENT = "concrete_performance.scm_replacement_pct"

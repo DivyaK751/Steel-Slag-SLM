@@ -331,8 +331,13 @@ question_routing:
   max_listed_values: 12
   # The answer model reads this many paper passages, after table values and similar slags
   search_top_k: 15
-  # Evidence beyond this length is cut, passages first, so a small answer model is not flooded
-  evidence_max_chars: 12000
+  # Evidence size caps, so a small answer model is not flooded (~3 characters per token;
+  # qwen3-8b reads 16,384 tokens in all). Passages beyond passages_max_chars are dropped,
+  # lowest-ranked first. Table rows get tables_max_chars plus whatever the passages leave
+  # unused; rows are ranked (asked-for properties, then papers the search also found, then
+  # fill rate) and the rest are dropped, with a note saying how many
+  passages_max_chars: 12000
+  tables_max_chars: 18000
   # A values-only question whose table values come from fewer papers than this, or that has
   # an asked-for column with no values, searches the papers too instead of answering thinly
   min_lookup_papers: 2
@@ -518,6 +523,10 @@ llm_gateway:
       label: Qwen3 8B
       request: {chat_template_kwargs: {enable_thinking: false}}
       thinking_request: {chat_template_kwargs: {enable_thinking: true}}
+    # The team's fine-tuned Qwen3 8B, also on vLLM; fine-tuned without thinking
+    qwen3-8b-ft:
+      label: Qwen3 8B (fine-tuned)
+      request: {chat_template_kwargs: {enable_thinking: false}}
 
 # The answer model: writes the chat answer from the evidence (model: llm_gateway.answer_model)
 answer:
@@ -535,12 +544,19 @@ answer_eval:
   setups:
     raw_qwen: {model: qwen3-8b, rag: false}
     qwen_rag: {model: qwen3-8b, rag: true}
-    # Add the fine-tuned model to llm_gateway.models first, then:
-    # finetuned_qwen: {model: <its LiteLLM name>, rag: false}
-    # finetuned_qwen_rag: {model: <its LiteLLM name>, rag: true}
-  # score-answers: taken off an answerable question's fact score when the answer also makes a
-  # wrong claim, so right facts plus a wrong number don't earn full marks
-  wrong_claim_penalty: 0.25
+    finetuned_qwen: {model: qwen3-8b-ft, rag: false}
+    finetuned_qwen_rag: {model: qwen3-8b-ft, rag: true}
+  # score-answers: an answerable question scores on the key facts it needs (the judge marks
+  # extra detail not_needed). All needed facts correct: 1. None correct or partly: 0. Otherwise
+  # coverage (correct 1, partly 0.5, averaged over needed facts) picks a partial score
+  scoring:
+    partial_scores:
+      - {min_coverage: 0.66, score: 0.75}  # misses only a small part
+      - {min_coverage: 0.4, score: 0.5}
+      - {min_coverage: 0.0, score: 0.25}  # skips most of it
+    # Taken off when the answer also makes a wrong claim, so a wrong number never earns full
+    # marks (floor 0)
+    wrong_claim_penalty: 0.25
 
 # judge-answers: Gemini grades each saved answer against the question's key facts and sources.
 # It is never told which setup wrote the answer. Pick the judge with --judge-model; scores are
