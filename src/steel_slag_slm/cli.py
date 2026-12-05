@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import csv
 import json
 import logging
 import os
@@ -16,6 +17,7 @@ from google.adk.runners import Runner
 from google.cloud import bigquery
 
 from steel_slag_slm.agents.abstract_extractor import build_extractor_agent
+from steel_slag_slm.agents.answer_judge import build_answer_judge_agent
 from steel_slag_slm.agents.answer_writer import TextModel, unknown_citations, write_answer
 from steel_slag_slm.agents.data_extractor import build_data_extractor_agent
 from steel_slag_slm.agents.extraction_judge import build_adjudicator_agent, build_judge_agent
@@ -24,12 +26,16 @@ from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
 from steel_slag_slm.config import (
+    ANSWER_EVAL_PATH,
     RETRIEVAL_EVAL_PATH,
     AnswerSettings,
     DataExtractionSettings,
     ScreeningSettings,
     Settings,
     load_abstract_extraction_settings,
+    load_answer_eval_set,
+    load_answer_eval_settings,
+    load_answer_judge_settings,
     load_answer_settings,
     load_benchmark_split,
     load_data_extraction_settings,
@@ -71,6 +77,12 @@ from steel_slag_slm.data.figure_detection import build_figure_converter
 from steel_slag_slm.data.openalex import OpenAlexClient
 from steel_slag_slm.data.paper_registry import build_bigquery_client
 from steel_slag_slm.data.reference_workbook import read_reference_rows
+from steel_slag_slm.evaluation.answer_scores import (
+    QuestionScore,
+    format_scores_table,
+    score_setup,
+    summarize_setup,
+)
 from steel_slag_slm.evaluation.extraction_report import (
     SCORE_COLUMNS,
     VALUE_COLUMNS,
@@ -97,6 +109,11 @@ from steel_slag_slm.pipelines.describe_tables import (
     run_table_description,
 )
 from steel_slag_slm.pipelines.drive_folders import connect_to_parsed_folder, index_folder_id
+from steel_slag_slm.pipelines.evaluate_answers import (
+    plain_answerer,
+    rag_answerer,
+    run_answer_eval,
+)
 from steel_slag_slm.pipelines.evaluate_retrieval import (
     format_retrieval_report,
     run_corpus_eval,
@@ -108,6 +125,12 @@ from steel_slag_slm.pipelines.extract_data import load_parsed_paper, run_data_ex
 from steel_slag_slm.pipelines.extract_figures import collect_pdf_paths, run_figure_extraction
 from steel_slag_slm.pipelines.fetch_papers import run_fetch
 from steel_slag_slm.pipelines.fill_abstracts import run_fill_abstracts
+from steel_slag_slm.pipelines.judge_answers import (
+    judged_path,
+    read_judgements,
+    read_records,
+    run_judging,
+)
 from steel_slag_slm.pipelines.judge_extraction import adjudicate_run, judge_run
 from steel_slag_slm.pipelines.paper_selection import select_papers
 from steel_slag_slm.pipelines.parse_pdfs import format_parse_summary, run_pdf_parsing
@@ -1240,3 +1263,157 @@ def _print_answer(
         pieces.append(piece.text)
     unknown = unknown_citations("".join(pieces), evidence)
     print(f"\n\n[{model}] Unknown citations: {', '.join(unknown) or 'none'}")
+
+
+def evaluate_answers() -> None:
+    """Answer the answer test set with each setup (answer_eval.setups in base.yaml).
+
+    Answers go to <out-dir>/<setup>.jsonl; questions already answered there are skipped, so
+    a stopped run picks up where it left off. Judging is a separate step.
+    """
+    settings = load_answer_eval_settings()
+    parser = argparse.ArgumentParser(description=evaluate_answers.__doc__)
+    parser.add_argument(
+        "--setups",
+        nargs="+",
+        choices=sorted(settings.setups),
+        default=sorted(settings.setups),
+        help="setups to run (default: all)",
+    )
+    parser.add_argument("--questions", type=Path, default=ANSWER_EVAL_PATH, help="test set YAML")
+    parser.add_argument("--ids", nargs="+", default=None, help="only these question ids")
+    parser.add_argument("--limit", type=int, default=None, help="only the first N questions")
+    parser.add_argument("--out-dir", type=Path, default=settings.output_dir)
+    _add_parsed_folder_argument(parser)
+    args = parser.parse_args()
+    _setup_logging()
+
+    questions = load_answer_eval_set(args.questions).questions
+    if args.ids:
+        questions = [question for question in questions if question.id in set(args.ids)]
+    questions = questions[: args.limit]
+    gateway = load_llm_gateway_settings()
+    answer_settings = load_answer_settings()
+    setups = {name: settings.setups[name] for name in args.setups}
+    # The search index and BigQuery tools load slowly, so only when a setup needs them
+    assistant = build_assistant(args.parsed_folder) if any(s.rag for s in setups.values()) else None
+    for name, setup in setups.items():
+        if assistant is not None and setup.rag:
+            answer = rag_answerer(assistant, gateway.reader_model, name, setup)
+        else:
+            model = GatewayClient(gateway, setup.model)
+            prompt = load_prompt(settings.no_rag_prompt_name)
+            answer = plain_answerer(model, prompt, answer_settings, name, setup)
+        output_path = args.out_dir / f"{name}.jsonl"
+        count = run_answer_eval(questions, answer, name, setup, output_path)
+        print(f"{name}: answered {count} questions -> {output_path}")
+
+
+def judge_answers() -> None:
+    """Grade each setup's saved answers with a Gemini judge (answer_judge in base.yaml).
+
+    Reads <answers-dir>/<setup>.jsonl and appends to <setup>.judged.<judge model>.jsonl;
+    answers judged there already are skipped, so a stopped run picks up where it left off.
+    """
+    eval_settings = load_answer_eval_settings()
+    settings = load_answer_judge_settings()
+    parser = argparse.ArgumentParser(description=judge_answers.__doc__)
+    parser.add_argument(
+        "--setups",
+        nargs="+",
+        choices=sorted(eval_settings.setups),
+        default=sorted(eval_settings.setups),
+        help="setups whose answers to judge (default: all that have an answers file)",
+    )
+    parser.add_argument(
+        "--judge-model",
+        choices=sorted(settings.prices),
+        default=settings.model,
+        help=f"Gemini model that judges (default: {settings.model})",
+    )
+    parser.add_argument("--questions", type=Path, default=ANSWER_EVAL_PATH, help="test set YAML")
+    parser.add_argument("--ids", nargs="+", default=None, help="only these question ids")
+    parser.add_argument("--answers-dir", type=Path, default=eval_settings.output_dir)
+    args = parser.parse_args()
+    _setup_logging()
+    _quiet_gemini_logs()
+
+    gcp = load_gcp_settings()
+    if gcp.credentials_file:
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(gcp.credentials_file)
+    questions = load_answer_eval_set(args.questions).questions
+    if args.ids:
+        questions = [question for question in questions if question.id in set(args.ids)]
+    prompt = load_prompt(settings.prompt_name)
+    runner = build_runner(build_answer_judge_agent(settings, prompt, args.judge_model))
+    prices = settings.prices[args.judge_model]
+    for setup in args.setups:
+        answers_path = args.answers_dir / f"{setup}.jsonl"
+        if not answers_path.exists():
+            print(f"{setup}: no answers at {answers_path}, skipped")
+            continue
+        output_path = judged_path(answers_path, args.judge_model)
+        judged = asyncio.run(
+            run_judging(
+                questions,
+                read_records(answers_path),
+                runner,
+                prompt,
+                args.judge_model,
+                prices,
+                settings.max_concurrency,
+                settings.call_timeout_s,
+                output_path,
+            )
+        )
+        failed = sum(item.error is not None for item in judged)
+        cost = sum(item.cost_usd for item in judged)
+        print(f"{setup}: judged {len(judged)} ({failed} failed), ${cost:.2f} -> {output_path}")
+
+
+def score_answers() -> None:
+    """Score each setup's judged answers from 0 to 1 and print the averages per setup.
+
+    Reads <answers-dir>/<setup>.judged.<judge model>.jsonl and writes one row per question to
+    <answers-dir>/scores.<judge model>.csv. Compare setups judged by the same judge model.
+    """
+    eval_settings = load_answer_eval_settings()
+    judge_settings = load_answer_judge_settings()
+    parser = argparse.ArgumentParser(description=score_answers.__doc__)
+    parser.add_argument(
+        "--setups",
+        nargs="+",
+        choices=sorted(eval_settings.setups),
+        default=sorted(eval_settings.setups),
+        help="setups to score (default: all that have judgements)",
+    )
+    parser.add_argument(
+        "--judge-model",
+        choices=sorted(judge_settings.prices),
+        default=judge_settings.model,
+        help=f"whose judgements to score (default: {judge_settings.model})",
+    )
+    parser.add_argument("--questions", type=Path, default=ANSWER_EVAL_PATH, help="test set YAML")
+    parser.add_argument("--answers-dir", type=Path, default=eval_settings.output_dir)
+    args = parser.parse_args()
+
+    questions = load_answer_eval_set(args.questions).questions
+    all_scores: list[QuestionScore] = []
+    summaries = []
+    for setup in args.setups:
+        path = judged_path(args.answers_dir / f"{setup}.jsonl", args.judge_model)
+        if not path.exists():
+            print(f"{setup}: no judgements at {path}, skipped")
+            continue
+        scores = score_setup(questions, read_judgements(path), eval_settings.wrong_claim_penalty)
+        all_scores += scores
+        summaries.append(summarize_setup(setup, scores, len(questions)))
+    if not summaries:
+        return
+    print(format_scores_table(summaries))
+    output_path = args.answers_dir / f"scores.{args.judge_model}.csv"
+    with output_path.open("w", newline="", encoding="utf-8") as output:
+        writer = csv.DictWriter(output, fieldnames=list(QuestionScore.model_fields))
+        writer.writeheader()
+        writer.writerows(score.model_dump() for score in all_scores)
+    print(f"Per-question scores -> {output_path}")

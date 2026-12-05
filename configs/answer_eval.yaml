@@ -1,0 +1,1054 @@
+# Answer test set: the same questions go to raw Qwen, fine-tuned Qwen, Qwen + RAG and
+# fine-tuned Qwen + RAG.
+#
+# Every paper-specific question comes from a paper held out of fine-tuning (the val/test splits
+# of the SFT data), so the fine-tuned model cannot have memorised it. Questions were written by
+# Claude, not Gemini, so they don't share the style of the fine-tuning data.
+#
+# There are no reference answers on purpose. A correct answer must state every `key_facts` item;
+# `numbers` are checked by code with a small tolerance; `sources` say where the facts are, with a
+# quote copied from the parsed paper so a checker can find it. `checked_by` is filled in by the
+# person who verified the entry against the paper; unchecked entries are not used for scoring.
+#
+# Types: paper_value (a number from one paper), paper_why (a reason or mechanism from one paper),
+# table (from the extraction tables), general (domain knowledge, no single paper),
+# unanswerable (no paper answers it, or off-topic).
+questions:
+  # --- paper_value: a number reported by one held-out paper
+  - id: p01
+    type: paper_value
+    answerable: true
+    question: "Someone made a 42.5R composite Portland cement out of blast furnace slag and steel slag. What mix proportions did they end up recommending?"
+    key_facts: ["steel slag 35%", "slag 15%", "Portland cement 48%", "activator 2%"]
+    numbers: [35, 15, 48, 2]
+    sources:
+      - {paper_id: W2238612742, location: Conclusions, quote: "The specific ratio of the composite cement was: steel slag 35%, slag 15%, Portland cement 48%, and activator 2%."}
+    checked_by: null
+
+  - id: p02
+    type: paper_value
+    answerable: true
+    question: "What's the best dose of calcium sulphoaluminate (C4A3$) to add to a cement blended with steel slag, and what happens if you add more?"
+    key_facts: ["optimal C4A3$ dosage is 5%", "a larger dosage (7%) may reduce 28-day strength"]
+    numbers: [5, 7]
+    sources:
+      - {paper_id: W2417372330, location: Abstract, quote: "Larger C 4 A 3 $ dosage (7%) may reduce the 28 days strength. The optimal C 4 A 3 $ dosage is 5%."}
+    checked_by: null
+
+  - id: p03
+    type: paper_value
+    answerable: true
+    question: "If concrete uses 60% steel slag powder in the binder, how much does 14 days of CO2 curing raise its compressive strength compared with 28 days of normal moist curing?"
+    key_facts: ["strength increased about 4.3 to 5.3 times", "moist-cured 28-day strength was only about 9.4-11.5 MPa"]
+    numbers: [4.3, 5.3]
+    sources:
+      - {paper_id: W2737786421, location: "Conclusions (2)", quote: "The compressive strength of concrete subjected to CO2 curing for 14 d were increased by 4.3e5.3 folds"}
+    checked_by: null
+
+  - id: p04
+    type: paper_value
+    answerable: true
+    question: "I want to put unprocessed steel slag straight into mortar. Above what particle size does the mortar start losing strength after long or accelerated ageing?"
+    key_facts: ["particles of 1000 µm or larger cause strength decay after long or accelerated ageing", "the decay comes from localized expansion due to delayed hydration", "slag with particles up to 1000 µm gave higher strength than the slag-free reference"]
+    numbers: [1000]
+    sources:
+      - {paper_id: W2788642888, location: Abstract, quote: "samples containing slag particles with size equal or greater than 1000 µm display a decay of mechanical properties after longer aging in water or after accelerated aging"}
+    checked_by: null
+
+  - id: p05
+    type: paper_value
+    answerable: true
+    question: "In gypsum-fly ash-steel slag composites, how much NaOH gives the best water resistance, and what softening coefficient does it reach?"
+    key_facts: ["1.5 wt% NaOH is the optimum", "softening coefficient 0.53", "water absorption 18.36% at 2 h and 19.93% at 24 h"]
+    numbers: [1.5, 0.53]
+    sources:
+      - {paper_id: W2912791203, location: Conclusion, quote: "When the content of NaOH was 1.5wt%, water absorptions at 2 and 24 hours and the softening coefficient reached an optimum value of 18.36%, 19.93%, and 0.53, respectively."}
+    checked_by: null
+
+  - id: p06
+    type: paper_value
+    answerable: true
+    question: "For EAF slag used as a wastewater filter medium in Malaysia, what were the CaO and Fe2O3 contents of the high-iron and the high-calcium slag?"
+    key_facts: ["high-iron slag: 38.2% ferric oxide, 20.4% CaO", "high-calcium slag: 1.64% ferric oxide, 49.5% CaO", "high-calcium slag was more basic (pH 11.11 vs 10.20)"]
+    numbers: [38.2, 20.4, 1.64, 49.5]
+    sources:
+      - {paper_id: W2959707151, location: Abstract, quote: "Slag HFe was mainly consisted of 38.2% ferric oxide and 20.4% calcium oxide"}
+    checked_by: null
+
+  - id: p07
+    type: paper_value
+    answerable: true
+    question: "What mix and curing conditions gave the strongest geopolymer made from BOF slag and fly ash?"
+    key_facts: ["20% fly ash blend ratio", "9 M sodium hydroxide", "20% liquid in the solid-liquid ratio", "80 °C curing"]
+    numbers: [20, 9, 80]
+    sources:
+      - {paper_id: W2982448961, location: Abstract, quote: "has resulted in a 20 % FA mass blend ratio, 9 M concentration of sodium hydroxide, 20 % liquids solid-liquid ratio and 80 °C curing temperature"}
+    checked_by: null
+
+  - id: p08
+    type: paper_value
+    answerable: true
+    question: "For geopolymers made from gold mine tailings, is BOF slag or fly ash the better additive for strength and for locking up iron?"
+    key_facts: ["BOF slag geopolymer UCS 21.44 MPa vs 12.98 MPa for fly ash", "BOF slag immobilised over 94% of Fe vs 76% for fly ash", "BOF slag geopolymer cured at a lower temperature (70 °C vs 90 °C)"]
+    numbers: [21.44, 12.98, 94, 76]
+    sources:
+      - {paper_id: W2995159460, location: Abstract, quote: "The UCS for BOF-based geopolymer was 21.44 Mega Pascals (MPa), whilst the one for FA-based geopolymer was 12.98 MPa."}
+    checked_by: null
+
+  - id: p09
+    type: paper_value
+    answerable: true
+    question: "What basicity should low-alloy EAF slag be kept at to cut chromium leaching?"
+    key_facts: ["basicity between 2.0 and 2.2", "combined with not letting the slag hold its heat (faster cooling)", "brownmillerite is the main mineral responsible for chromium leaching"]
+    numbers: [2.0, 2.2]
+    sources:
+      - {paper_id: W2995210068, location: Conclusions, quote: "A combination of the methods, aiming at a basicity between 2.0 and 2.2 and preventing slag from maintaining heat is recommended."}
+    checked_by: null
+
+  - id: p10
+    type: paper_value
+    answerable: true
+    question: "What 28-day pozzolanic activity index does carbon steel slag reach when used in self-consolidating concrete in Taiwan?"
+    key_facts: ["pozzolanic activity index of 85% at 28 days"]
+    numbers: [85]
+    sources:
+      - {paper_id: W3150641511, location: Conclusions, quote: "The PAI of CSS is 85% at 28 days."}
+    checked_by: null
+
+  - id: p11
+    type: paper_value
+    answerable: true
+    question: "What is the highest carbonation ratio reported for AOD stainless steel slag in slurry-phase carbonation, and under what conditions?"
+    key_facts: ["maximum carbonation ratio 66.7%", "liquid to solid ratio 8:1", "CO2 partial pressure 0.2 MPa", "stirring 450 r/min", "80 °C"]
+    numbers: [66.7, 0.2, 450, 80]
+    sources:
+      - {paper_id: W4200106722, location: Abstract, quote: "the carbonation ratio of AOD slag reached its maximum value of 66.7% under the reaction conditions of a liquid to solid ratio (L/S) of 8:1, a CO2 partial pressure of 0.2 MPa"}
+    checked_by: null
+
+  - id: p12
+    type: paper_value
+    answerable: true
+    question: "In an SCM blend of iron tailings, steel slag and phosphorus slag, which ratio gave the highest 28-day strength and how high was it?"
+    key_facts: ["iron tailings : steel slag : phosphorus slag = 1:2:2", "40.2 MPa at 28 days", "achieved without activator"]
+    numbers: [40.2]
+    sources:
+      - {paper_id: W4224466340, location: Conclusions, quote: "The ternary SCMs system reached the maximum compressive strength of 40.2MPa"}
+    checked_by: null
+
+  - id: p13
+    type: paper_value
+    answerable: true
+    question: "For geopolymer facing bricks made of concrete residue and EAF slag in Thailand, which mix met the standard and how strong was it?"
+    key_facts: ["80% concrete residue : 20% EAF slag", "compressive strength 17.04 MPa", "water absorption 0.69%"]
+    numbers: [80, 20, 17.04, 0.69]
+    sources:
+      - {paper_id: W4231754882, location: Abstract, quote: "which had the highest compressive strength value (17.04 MPa) and the lowest water absorption (0.69%)"}
+    checked_by: null
+
+  - id: p14
+    type: paper_value
+    answerable: true
+    question: "In a Bangladeshi ladle furnace slag tested as a cement replacement in mortar, what share of the raw slag's mass was CaO, SiO2, MgO and Al2O3 together?"
+    key_facts: ["more than 92% of the total mass"]
+    numbers: [92]
+    sources:
+      - {paper_id: W4306412122, location: "Conclusion (1)", quote: "amount of CaO, SiO2, MgO, and Al2O3 in raw LFS collectively cover more than 92% of the total mass."}
+    checked_by: null
+
+  - id: p15
+    type: paper_value
+    answerable: true
+    question: "How much does wet magnetic separation enrich the iron oxide in finely ground ladle slag?"
+    key_facts: ["Fe2O3 rose from about 16 to 46 wt% for ladle slag", "18 wt% of the ladle slag was recovered as magnetic fraction"]
+    numbers: [16, 46, 18]
+    sources:
+      - {paper_id: W4312366157, location: Abstract, quote: "The content of Fe2O3 in magnetic fractions increased from 30 to 48 wt. %, from 16 to 46 wt. %, and from 35 to 44 wt. % of Fe2O3 in the case of the FS, LS and DeS, respectively."}
+    checked_by: null
+
+  - id: p16
+    type: paper_value
+    answerable: true
+    question: "If ladle furnace slag replaces some of the fine aggregate in concrete, at what level does it reduce shrinkage, and what happens at higher levels?"
+    key_facts: ["5% replacement improved (reduced) shrinkage", "10% and 20% replacement increased shrinkage", "mechanical strength did not drop"]
+    numbers: [5, 10, 20]
+    sources:
+      - {paper_id: W4364381182, location: Conclusions, quote: "The replacement of a 5% of the fine aggregate by LFS improved shrinkage"}
+    checked_by: null
+
+  - id: p17
+    type: paper_value
+    answerable: true
+    question: "How much strength did concrete lose when half of its cement was replaced with ladle furnace slag, compared with blast furnace slag?"
+    key_facts: ["up to 72% compressive strength loss with 50% ladle slag", "blast furnace slag gave about 10% higher strength at 90 days"]
+    numbers: [72, 50, 10]
+    sources:
+      - {paper_id: W2971600927, location: Conclusions, quote: "obtaining up to a 72% of compressive strength loss with a cement substitution percentage of 50%"}
+    checked_by: null
+
+  - id: p18
+    type: paper_value
+    answerable: true
+    question: "What happens to the strength of a fly ash-ladle slag geopolymer foam heated to 1000 °C, compared with the unfoamed version?"
+    key_facts: ["unfoamed geopolymer lost 8.7% strength up to 1000 °C", "foamed geopolymer gained 68.5% strength up to 1000 °C"]
+    numbers: [8.7, 68.5]
+    sources:
+      - {paper_id: W4281741187, location: Abstract, quote: "heated G-0 lost compressive strength by 8.7%"}
+      - {paper_id: W4281741187, location: Abstract, quote: "the foamed geopolymer gained compressive strength by 68.5%"}
+    checked_by: null
+
+  - id: p19
+    type: paper_value
+    answerable: true
+    question: "In basic magnesium sulfate cement with steel slag, which MgO/MgSO4 molar ratio worked best, and does the steel slag help strength?"
+    key_facts: ["a molar ratio of 7 gave the highest cumulative heat and smallest average pore diameter", "ratios 7 and 9 gave similar, higher strength than 5", "adding steel slag lowered compressive strength"]
+    numbers: [7]
+    sources:
+      - {paper_id: W4296714891, location: "Conclusions (1)", quote: "samples with an MSMR of 7 have the highest cumulative heat both for BMS and BMS-SS"}
+      - {paper_id: W4296714891, location: "Conclusions (4)", quote: "the SS incorporations lead to a decrease in the compressive strength for all the samples"}
+    checked_by: null
+
+  - id: p20
+    type: paper_value
+    answerable: true
+    question: "When steel slag replaced fine aggregate at different particle sizes, how did the strongest mix compare with the control?"
+    key_facts: ["control 24.79 MPa", "highest replacement level reached 30.42 MPa"]
+    numbers: [24.79, 30.42]
+    sources:
+      - {paper_id: W4403550852, location: Conclusion, quote: "the control sample, without steel slag, had a compressive strength of 24.79 MPa"}
+    checked_by: null
+
+  - id: p21
+    type: paper_value
+    answerable: true
+    question: "How much LD slag can replace OPC 53 grade cement in mortar before strength drops, and what 28-day strength did the best mix reach?"
+    key_facts: ["30% replacement gave the highest strength", "48.15 MPa at 28 days", "higher replacement levels lowered strength"]
+    numbers: [30, 48.15]
+    sources:
+      - {paper_id: W4409187832, location: Abstract, quote: "a 30% replacement of cement with LD slag yields the highest compressive strength of 48.15 MPa at 28 days"}
+    checked_by: null
+
+  - id: p22
+    type: paper_value
+    answerable: true
+    question: "Compared with cement, how much lower are the environmental impacts of an alkali-activated paste made with steel slag, fly ash and blast furnace slag?"
+    key_facts: ["global warming potential 76.7% lower", "abiotic resource depletion 53.0% lower", "acidification 51.6% lower", "eutrophication 48.9% lower"]
+    numbers: [76.7, 53.0, 51.6, 48.9]
+    sources:
+      - {paper_id: W4390109582, location: Abstract, quote: "global warming, abiotic resource depletion, acidification and eutrophication potential of the paste are reduced by 76.7%, 53.0%, 51.6%, and 48.9%"}
+    checked_by: null
+
+  - id: p23
+    type: paper_value
+    answerable: true
+    question: "How much does steel slag powder (400 m2/kg) improve the tensile strength of UHPC when it replaces 20%, 30% or 40% of the cement?"
+    key_facts: ["20.73% higher at 20%", "16.30% higher at 30%", "13.45% higher at 40%"]
+    numbers: [20.73, 16.30, 13.45]
+    sources:
+      - {paper_id: W7150037293, location: "Conclusions (2)", quote: "were 20.73%, 16.30% and 13.45% higher than those of the reference group"}
+    checked_by: null
+
+  - id: p24
+    type: paper_value
+    answerable: true
+    question: "In a 2026 leaching study of EAF slag, which metal was most abundant and how alkaline was the slag?"
+    key_facts: ["Fe was dominant at about 144,000 mg/kg", "followed by Al at 17,600 mg/kg", "pH around 10"]
+    numbers: [144000, 17600, 10]
+    sources:
+      - {paper_id: W7151555894, location: Conclusion, quote: "followed by Al (17 600 mg kg -1 )"}
+    checked_by: null
+
+  - id: p25
+    type: paper_value
+    answerable: true
+    question: "How much CO2 can BOF slag take up per tonne in direct aqueous carbonation at room temperature and 1 atm, and is seawater better or worse than pure water?"
+    key_facts: ["about 105 kg CO2 per tonne in ultrapure water (90% capture efficiency)", "about 78 kg CO2 per tonne in seawater (70% capture efficiency)", "seawater is worse"]
+    numbers: [105, 78, 90, 70]
+    sources:
+      - {paper_id: W4416764209, location: Abstract, quote: "CO2 sequestration into carbonate minerals was higher in the ultrapure water (105 ± 5 kg CO2 t -1 slag; 90%CO2 capture efficiency) than in seawater (78 ± 4 kg CO2 t -1 slag; 70% CO2 capture efficiency)"}
+    checked_by: null
+
+  # --- paper_why: a reason or mechanism reported by one held-out paper
+  - id: w01
+    type: paper_why
+    answerable: true
+    question: "Why does adding SiO2 to BOF slag get rid of its free lime?"
+    key_facts: ["lowering the basicity (CaO/SiO2) makes free lime combine into dicalcium silicate (Ca2SiO4)", "with more oxygen, wustite oxidises to hematite, which also combines with free lime to form calcium aluminoferrite (C2AF)"]
+    numbers: []
+    sources:
+      - {paper_id: W2900664275, location: Abstract, quote: "With decreasing the basicity, free lime is eliminated as it forms dicalcium silicate (Ca2SiO4)."}
+    checked_by: null
+
+  - id: w02
+    type: paper_why
+    answerable: true
+    question: "Why didn't rebar corrode in pore water from cement pastes containing steel slag, even with 1% NaCl added?"
+    key_facts: ["the steel slag pore water was more alkaline than the reference pore waters", "the higher alkalinity protected the steel against chloride", "in the reference pore waters the steel did corrode"]
+    numbers: []
+    sources:
+      - {paper_id: W3124135860, location: Conclusions, quote: "the higher alkalinity conferred greater protection to the steel, preventing its corrosion even in the presence of high chloride concentration"}
+    checked_by: null
+
+  - id: w03
+    type: paper_why
+    answerable: true
+    question: "When BOF slag is activated with potassium citrate, which phase reacts first and how can you speed it up?"
+    key_facts: ["brownmillerite dominates early hydration (with some amorphous C2S)", "a higher potassium citrate concentration (0.6 M vs 0.2 M) accelerates it", "nanosilica delays brownmillerite but promotes C-S-H gel"]
+    numbers: []
+    sources:
+      - {paper_id: W3199903917, location: Conclusions, quote: "The kinetics of the brownmillerite reaction can be controlled by adjusting the dosage of potassium citrate"}
+    checked_by: null
+
+  - id: w04
+    type: paper_why
+    answerable: true
+    question: "Which way of cooling ladle furnace slag makes it best for use as a cement binder, and why?"
+    key_facts: ["slow air cooling", "it leaves fewer compounds that cause volume expansion", "compared with controlled water or high-pressure water jet cooling"]
+    numbers: []
+    sources:
+      - {paper_id: W4312451672, location: Conclusions, quote: "the sample submitted to slow air-cooling had fewer chemical compounds that trigger volume expansion"}
+    checked_by: null
+
+  - id: w05
+    type: paper_why
+    answerable: true
+    question: "Apart from free MgO and the RO phase, what else in steel slag can make cement-based materials swell, and where does it come from?"
+    key_facts: ["millimetre-scale magnesian refractory granules", "they come from furnace refractory lining mixing into the molten steel/slag", "larger granules damage volume stability more"]
+    numbers: []
+    sources:
+      - {paper_id: W4382369475, location: "Conclusions (1)", quote: "the magnesian-expansive components in steel slag also include millimeter-scale magnesian refractory granules"}
+    checked_by: null
+
+  - id: w06
+    type: paper_why
+    answerable: true
+    question: "Why does more EAF slag make aerated alkali-activated mortar more resistant to chloride?"
+    key_facts: ["more slag refines the pore structure", "it lowers sorptivity and the chloride diffusion coefficient", "calcium in the slag forms C-A-S-H gel", "chemical chloride binding was insignificant; protection is mostly physical"]
+    numbers: []
+    sources:
+      - {paper_id: W4388050331, location: Conclusion, quote: "Increasing the slag content led to the refinement of pore structure and reduced the sorptivity and restricted the transportation of chloride ions"}
+    checked_by: null
+
+  - id: w07
+    type: paper_why
+    answerable: true
+    question: "How does titanium-extracted tailing slag raise the strength of a CaO-rich steel slag paste?"
+    key_facts: ["early strength rose sharply (more than 14 times at 1 day for SS/TETS 22.5:67.5)", "more calcite and C-S-H formed", "hydrocalumite appeared"]
+    numbers: [14]
+    sources:
+      - {paper_id: W4317434196, location: Abstract, quote: "the diffraction peaks of calcite and C-S-H in the samples were also strengthened. Meanwhile, a diffraction peak of hydrocalumite appeared"}
+    checked_by: null
+
+  - id: w08
+    type: paper_why
+    answerable: true
+    question: "What process factors control how well steel slag carbonates?"
+    key_facts: ["temperature", "time", "particle size", "pressure", "CO2 concentration", "liquid-to-solid ratio", "moisture/humidity", "additives", "slag type"]
+    numbers: []
+    sources:
+      - {paper_id: W4386256528, location: Abstract, quote: "including temperature, time, particle size, pressure, CO2 concentration, liquid-to-solid ratio, moisture content, humidity, additives"}
+    checked_by: null
+
+  - id: w09
+    type: paper_why
+    answerable: true
+    question: "Why does adding steel slag to an alkali-activated slag and fly ash paste improve its fluidity and setting time?"
+    key_facts: ["steel slag slows the reaction rate", "because it lowers the glassy (vitreous) content and the hydration water demand", "steel slag particles also fill pores and hinder cracking"]
+    numbers: []
+    sources:
+      - {paper_id: W4390109582, location: "Conclusions (1)", quote: "which is mainly related to the slowdown of the paste reaction rate caused by the reduction in the vitreous content and hydration water demand in the system"}
+    checked_by: null
+
+  - id: w10
+    type: paper_why
+    answerable: true
+    question: "Why does adding aluminium-rich ladle slag help BOF slag hydrate faster?"
+    key_facts: ["plain BOF slag hydrates mainly after 28 days", "with ladle slag, Ca-Al-LDH, C-A-S-H gel and Si(Fe)-hydrogarnet form early", "aluminium (Al(OH)3) activates the belite (beta-C2S) in BOF slag"]
+    numbers: [28]
+    sources:
+      - {paper_id: W4415569480, location: "Conclusions (1)", quote: "While the hydration of plain BOFS primarily occurs after 28 days"}
+    checked_by: null
+
+  - id: w11
+    type: paper_why
+    answerable: true
+    question: "Does it matter whether BOF slag is fresh or stockpiled when it's used with GGBFS as an SCM?"
+    key_facts: ["yes, weathering significantly changes BOF slag reactivity and performance", "blended with GGBFS, BOF slag improved early hydration and compressive strength"]
+    numbers: []
+    sources:
+      - {paper_id: W4416321899, location: Conclusions, quote: "the findings revealed that weathering significantly influences the reactivity and overall performance of BOFS"}
+    checked_by: null
+
+  - id: w12
+    type: paper_why
+    answerable: true
+    question: "What does steel slag do in a metakaolin geopolymer grout with a high water-to-solid ratio?"
+    key_facts: ["10-20% steel slag improves the paste rheology", "and improves later-age strength", "the water-to-solid ratio mainly controls fluidity; alkali dosage controls setting and early strength"]
+    numbers: [10, 20]
+    sources:
+      - {paper_id: W7125247953, location: Abstract, quote: "The incorporation of steel slag with a range of 10-20% showed an age-dependent contribution"}
+    checked_by: null
+
+  - id: w13
+    type: paper_why
+    answerable: true
+    question: "Can steelmaking slag be used to clean coke-oven wastewater, and what's the catch?"
+    key_facts: ["yes, it adsorbs most organic pollutants", "arsenic leached beyond permissible limits", "the treated slag's compressive strength weakened slightly"]
+    numbers: []
+    sources:
+      - {paper_id: W2997269901, location: Abstract, quote: "only arsenic was found to be leaching beyond permissible limits"}
+    checked_by: null
+
+  - id: w14
+    type: paper_why
+    answerable: true
+    question: "Which aged BOF slag works best as aggregate in mortar: stockpiled, wet/dry cycled, or fresh?"
+    key_facts: ["stockpiled BOF slag performed best", "highest compressive strength at 7 and 28 days", "lowest volumetric expansion (best soundness)"]
+    numbers: []
+    sources:
+      - {paper_id: W4403550505, location: Conclusion, quote: "Stockpiled BOFS had the best performance in terms of compressive strength and soundness in the mortar mixture."}
+    checked_by: null
+
+  - id: w15
+    type: paper_why
+    answerable: true
+    question: "What are the pros and cons of replacing 30% of the cement with ladle furnace slag in coating mortars?"
+    key_facts: ["mechanical strength was reduced", "density improved and stiffness decreased, which suits coating mortars", "water retention improved", "pore structure improved, especially with metakaolin"]
+    numbers: [30]
+    sources:
+      - {paper_id: W4412671359, location: Conclusions, quote: "Performance properties such as mechanical strength were impaired"}
+    checked_by: null
+
+  - id: w16
+    type: paper_why
+    answerable: true
+    question: "Why does CO2 curing nearly double the strength of an alkali-activated binder made from ladle slag, coal ash and cement kiln dust?"
+    key_facts: ["calcium-bearing hydrates and gamma-belite turn into calcium carbonate (calcite, vaterite, aragonite)", "this densifies the matrix", "porosity and water absorption drop"]
+    numbers: []
+    sources:
+      - {paper_id: W7138397488, location: Conclusions, quote: "Calcium-bearing hydrates and non-hydraulic γ-belite were transformed into CaCO3 polymorphs (calcite, vaterite and aragonite)"}
+    checked_by: null
+
+  - id: w17
+    type: paper_why
+    answerable: true
+    question: "How should porous steel slag-cement mortar be CO2-cured for best mineralisation?"
+    key_facts: ["pre-cure 2.5 days (residual water-binder ratio 0.29)", "0.1 MPa pressure", "99.9% CO2", "30 °C", "3 hours"]
+    numbers: [2.5, 0.29, 0.1, 99.9, 30, 3]
+    sources:
+      - {paper_id: W7167502490, location: Abstract, quote: "the recommended mineralization process is that the pre-curing duration is 2.5 d (corresponding residual water-binder ratio is 0.29), curing pressure is 0.1 MPa, CO2 concentration is 99.9%"}
+    checked_by: null
+
+  - id: w18
+    type: paper_why
+    answerable: true
+    question: "Why does cement-stabilised macadam with steel slag swell, and why does more cement reduce it?"
+    key_facts: ["free CaO and free MgO form hydroxides with water, causing expansion", "more cement strengthens bonding, which offsets part of the expansion"]
+    numbers: []
+    sources:
+      - {paper_id: W4400765206, location: "Conclusions (2)", quote: "which was mainly due to the cement's bonding effect being enhanced, offsetting part of the expansion caused by the steel slag"}
+    checked_by: null
+
+  - id: w19
+    type: paper_why
+    answerable: true
+    question: "In grouts for underground engineering, how much steel slag can go into a ternary grout before strength drops?"
+    key_facts: ["flexural and compressive strength drop clearly above 65% steel slag", "steel slag should be combined with blast furnace slag"]
+    numbers: [65]
+    sources:
+      - {paper_id: W3005469147, location: "Conclusions (2)", quote: "The FS and UCS of ternary SSCG decreased obviously when SS contents exceeded 65%"}
+    checked_by: null
+
+  - id: w20
+    type: paper_why
+    answerable: true
+    question: "In straw fibre steel slag foam concrete, what drives water absorption, and how much steel slag powder gives the best strength?"
+    key_facts: ["more foam raises porosity, which raises water absorption and fluidity", "15% steel slag powder gives the best mechanical strength"]
+    numbers: [15]
+    sources:
+      - {paper_id: W4411866378, location: Conclusions, quote: "Optimal mechanical strength is attained with a 15% SSP content."}
+    checked_by: null
+
+  # --- table: answered from the extraction tables. Single values come from held-out papers;
+  # filter and comparison answers come from the slag catalogue as built on 2026-12-02 and must
+  # be refreshed if the catalogue is rebuilt. `expected_papers` is scored by recall; `look_for` is what to search for in each paper.
+  - id: t01
+    type: table
+    answerable: true
+    question: "What's the chemical composition of the BOF slag used in the study of aqueous carbonation under elevated CO2 at ambient conditions?"
+    key_facts: ["CaO about 41.95%", "Fe2O3 about 22.69%", "SiO2 about 11.26%", "MgO about 4.70%"]
+    numbers: [41.95, 22.69, 11.26]
+    sources:
+      - {paper_id: W4416764209, location: "Table 2", quote: "XRF-based chemical characterisation of steel slag"}
+    checked_by: null
+
+  - id: t02
+    type: table
+    answerable: true
+    question: "How much free CaO did the steel slag have before and after pyrometallurgical modification, in the study of rebar corrosion in steel slag cement pore water?"
+    key_facts: ["natural steel slag: about 5.71% free CaO", "modified steel slag: about 0.21% free CaO"]
+    numbers: [5.71, 0.21]
+    sources:
+      - {paper_id: W3124135860, location: "Table 3", quote: "Chemical characterization of Portland cement and steel slag (%)"}
+    checked_by: null
+
+  - id: t03
+    type: table
+    answerable: true
+    question: "How much CaO is in the ladle furnace slag used for fly ash-slag geopolymer foam made with a pre-foaming method?"
+    key_facts: ["CaO about 63.59%"]
+    numbers: [63.59]
+    sources:
+      - {paper_id: W4281741187, location: "Table 1", quote: "63.59 ± 0.13"}
+    checked_by: null
+
+  - id: t04
+    type: table
+    answerable: true
+    question: "What is the composition of the stainless steel EAF reducing slag used in fibre-reinforced fire-retardant and soundproof panels?"
+    key_facts: ["CaO about 57.87%", "SiO2 about 35.09%", "MgO about 4.04%", "very little Fe2O3 (about 0.28%)"]
+    numbers: [57.87, 35.09, 4.04]
+    sources:
+      - {paper_id: W4377092441, location: "Table 9", quote: "Characterization of the EAF-reducing slag"}
+    checked_by: null
+
+  - id: t05
+    type: table
+    answerable: true
+    question: "How much iron oxide and CaO does the EAF slag used for geopolymer bricks with concrete residue contain?"
+    key_facts: ["Fe2O3 about 34.60%", "CaO about 21.60%"]
+    numbers: [34.6, 21.6]
+    sources:
+      - {paper_id: W4231754882, location: "Table 3", quote: "The chemical composition of electric arc furnace (EAF) slag and concrete residue (CR)"}
+    checked_by: null
+
+  - id: t06
+    type: table
+    answerable: true
+    question: "In a backfill material made from converter steel slag (not heat-treated) and other industrial wastes, what were the slag's free CaO and free MgO?"
+    key_facts: ["free CaO 1.42%", "free MgO 0.93%"]
+    numbers: [1.42, 0.93]
+    sources:
+      - {paper_id: W4365515677, location: "2.1.1 SS", quote: "chemical composition of f-CaO as 1.42% and f-MgO as 0.93%"}
+    checked_by: null
+
+  - id: t07
+    type: table
+    answerable: true
+    question: "What CaO and SiO2 contents does stainless steel slag have when used as a limestone filler substitute in self-compacting concrete?"
+    key_facts: ["CaO about 42-45%", "SiO2 about 28-31%", "MgO about 11%", "treatments barely changed the composition"]
+    numbers: [42.09, 44.73]
+    sources:
+      - {paper_id: W3019907129, location: "Table 1", quote: "In relation to chemical properties, SSs show high SiO2 and CaO contents."}
+    checked_by: null
+
+  - id: t08
+    type: table
+    answerable: true
+    question: "What's the composition of the ladle furnace slag used in the CO2-storing alkali-activated binder with coal ash and cement kiln dust?"
+    key_facts: ["CaO about 55.5%", "SiO2 about 15.6%", "Al2O3 about 15.5%", "MgO about 6.5%"]
+    numbers: [55.5, 15.6, 15.5]
+    sources:
+      - {paper_id: W7138397488, location: "Table 1", quote: "55.50"}
+    checked_by: null
+
+  - id: t09
+    type: table
+    answerable: true
+    question: "Which studies report BOF slag with more than 10% free lime?"
+    key_facts: ["lists studies from the expected set", "free lime values roughly 10-24%"]
+    numbers: []
+    look_for: "free CaO / free lime / f-CaO"
+    expected_papers:
+      - {paper_id: W2014482815, value: "10.6, 20.6"}
+      - {paper_id: W2056529733, value: "12.77"}
+      - {paper_id: W2058014779, value: "10.5-14.9"}
+      - {paper_id: W2519046176, value: "10.44"}
+      - {paper_id: W2883880721, value: "13.48"}
+      - {paper_id: W2900664275, value: "17.9, 20.1"}
+      - {paper_id: W4311448211, value: "24.0"}
+      - {paper_id: W7169058527, value: "16.9"}
+      - {paper_id: W7203753341, value: "11.04, 12.56"}
+    sources: []
+    checked_by: null
+
+  - id: t10
+    type: table
+    answerable: true
+    question: "Which papers report ladle slag with more than 30% Al2O3?"
+    key_facts: ["lists studies from the expected set", "Al2O3 values roughly 30-44%"]
+    numbers: []
+    look_for: "Al2O3"
+    expected_papers:
+      - {paper_id: W1603805666, value: "32.3"}
+      - {paper_id: W2067926837, value: "30.2-36.6"}
+      - {paper_id: W2255069803, value: "34.4"}
+      - {paper_id: W2923393163, value: "36.91"}
+      - {paper_id: W2990585404, value: "32.3"}
+      - {paper_id: W3135518369, value: "31.31"}
+      - {paper_id: W4404711209, value: "32.5"}
+      - {paper_id: W4415609635, value: "43.53"}
+    sources: []
+    checked_by: null
+
+  - id: t11
+    type: table
+    answerable: true
+    question: "Which stainless steel slags in the literature have more than 5% Cr2O3?"
+    key_facts: ["lists studies from the expected set", "Cr2O3 values roughly 5.6-9.9%"]
+    numbers: []
+    look_for: "Cr2O3"
+    expected_papers:
+      - {paper_id: W2618057564, value: "5.64-6.0"}
+      - {paper_id: W3001993424, value: "6.0"}
+      - {paper_id: W3010952713, value: "6.0"}
+      - {paper_id: W3014175859, value: "6.0"}
+      - {paper_id: W3129831884, value: "6.16"}
+      - {paper_id: W3215008152, value: "6.15"}
+      - {paper_id: W4313892952, value: "9.9"}
+      - {paper_id: W4385738174, value: "9.9"}
+    sources: []
+    checked_by: null
+
+  - id: t12
+    type: table
+    answerable: true
+    question: "Has anyone reached 150 MPa or more at 28 days with steel slag in the mix? Which studies?"
+    key_facts: ["yes, in ultra-high performance concrete", "lists studies from the expected set", "strengths about 151-161 MPa"]
+    numbers: []
+    look_for: "28 d / 28-day compressive strength (MPa)"
+    expected_papers:
+      - {paper_id: W2113954428, value: "153-161"}
+      - {paper_id: W2787430560, value: "153.2-161.2"}
+      - {paper_id: W3129278825, value: "151.5-156.6"}
+      - {paper_id: W3199323876, value: "151.0"}
+      - {paper_id: W4377292384, value: "156.1-160.3"}
+      - {paper_id: W4391361147, value: "160.6"}
+    sources: []
+    checked_by: null
+
+  - id: t13
+    type: table
+    answerable: true
+    question: "Which steel slags contain more than 3% V2O5?"
+    key_facts: ["vanadium-bearing BOF slags with about 21-24% V2O5", "one EAF slag with about 3.07%"]
+    numbers: []
+    look_for: "V2O5"
+    expected_papers:
+      - {paper_id: W2982458190, value: "20.71-24.28"}
+      - {paper_id: W7137957127, value: "3.07"}
+    sources: []
+    checked_by: null
+
+  - id: t14
+    type: table
+    answerable: true
+    question: "Which studies measured free MgO in ladle slag, and what values did they find?"
+    key_facts: ["lists studies from the expected set", "values from about 0.3% to 8.2%"]
+    numbers: []
+    look_for: "free MgO / f-MgO"
+    expected_papers:
+      - {paper_id: W2261790496, value: "3.5"}
+      - {paper_id: W3108865991, value: "0.3"}
+      - {paper_id: W4404711209, value: "6.0, 8.17"}
+    sources: []
+    checked_by: null
+
+  - id: t15
+    type: table
+    answerable: true
+    question: "Which studies report CO2 uptake above 400 kg per tonne of steel slag?"
+    key_facts: ["lists studies from the expected set", "the highest values (600-760 kg/t) come from one study covering ladle, stainless and BOF slag"]
+    numbers: []
+    look_for: "CO2 uptake (kg/t or kg CO2 per tonne)"
+    expected_papers:
+      - {paper_id: W2518694532, value: "600-760"}
+      - {paper_id: W7167677143, value: "550"}
+      - {paper_id: W4311448211, value: "462"}
+      - {paper_id: W7214087608, value: "415"}
+      - {paper_id: W7204204315, value: "403"}
+    sources: []
+    checked_by: null
+
+  - id: t16
+    type: table
+    answerable: true
+    question: "Across the literature, which type of steel slag has the most CaO on average: BOF, EAF, ladle or stainless?"
+    key_facts: ["ladle slag is highest (about 51% on average)", "stainless next (about 48%)", "BOF about 41%", "EAF lowest (about 32%)"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: t17
+    type: table
+    answerable: true
+    question: "Which steel slag type carries the most iron oxide on average?"
+    key_facts: ["EAF slag is highest (about 26% Fe2O3 on average)", "BOF about 20%", "ladle (about 5.5%) and stainless (about 2.7%) are low"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: t18
+    type: table
+    answerable: true
+    question: "How does the Al2O3 content of ladle slag compare with BOF and EAF slag?"
+    key_facts: ["ladle slag is much higher (about 16% on average)", "BOF about 4%", "EAF about 7%"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: t19
+    type: table
+    answerable: true
+    question: "Which slag type tends to have the most free lime: BOF, EAF or ladle?"
+    key_facts: ["BOF is highest (about 4.2% on average)", "ladle about 1.8%", "EAF lowest (about 0.9%)"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: t20
+    type: table
+    answerable: true
+    question: "Is stainless steel slag richer in silica than BOF slag?"
+    key_facts: ["yes", "stainless about 29% SiO2 on average", "BOF about 15%"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  # --- general: domain knowledge not tied to one paper; quotes show where a held-out paper says it
+  - id: g01
+    type: general
+    answerable: true
+    question: "Why does steel slag expand and crack when it's used in concrete?"
+    key_facts: ["free lime (CaO) and free magnesia (MgO) hydrate after the concrete has set", "the hydration increases volume (about 10% swelling)", "this causes cracking or disintegration"]
+    numbers: []
+    sources:
+      - {paper_id: W2900664275, location: Introduction, quote: "This dimensional instability is induced by the hydration of free lime and free magnesia in the slag"}
+    checked_by: null
+
+  - id: g02
+    type: general
+    answerable: true
+    question: "What are the main minerals in BOF slag?"
+    key_facts: ["belite (C2S)", "brownmillerite / calcium ferrite (C2F, C4AF)", "RO phase (CaO-FeO-MgO-MnO solid solution)", "free lime; sometimes C3S"]
+    numbers: []
+    sources:
+      - {paper_id: W4415569480, location: Introduction, quote: "BOFS primarily consists of belite (β-C2S), brownmillerite (C2(A,F)), and RO phases (CaO-FeO-MgO-MnO solid solution)"}
+    checked_by: null
+
+  - id: g03
+    type: general
+    answerable: true
+    question: "Roughly how much slag is produced for every tonne of steel made?"
+    key_facts: ["about 100-200 kg of BOF slag per tonne of crude steel", "steel slag is about 15-20% of crude steel output"]
+    numbers: []
+    sources:
+      - {paper_id: W2982448961, location: Introduction, quote: "100 - 200kg of BOFS generation for every ton of crude steel produced"}
+      - {paper_id: W3162306198, location: Introduction, quote: "its production is 15-20% of crude steel production"}
+    checked_by: null
+
+  - id: g04
+    type: general
+    answerable: true
+    question: "What's the difference between BOF slag and EAF slag?"
+    key_facts: ["BOF slag comes from refining iron (hot metal) with oxygen in a basic oxygen furnace", "EAF slag comes from melting recycled scrap in an electric arc furnace"]
+    numbers: []
+    sources:
+      - {paper_id: W2959707151, location: Introduction, quote: "basic oxygen furnace slag (from extensive iron refining in basic oxygen furnace), electric arc furnace slag (recycled scrap melted in electric arc furnace)"}
+    checked_by: null
+
+  - id: g05
+    type: general
+    answerable: true
+    question: "Why can't we just replace a lot of cement with steel slag?"
+    key_facts: ["steel slag has low hydraulic (cementitious) activity", "it can be volume-unstable because of free lime and magnesia"]
+    numbers: []
+    sources:
+      - {paper_id: W2737786421, location: Abstract, quote: "limited due to its low hydraulic property or latent volume instability"}
+    checked_by: null
+
+  - id: g06
+    type: general
+    answerable: true
+    question: "Does grinding steel slag finer make it a better cement replacement?"
+    key_facts: ["yes, a higher specific surface area raises reactivity and strength", "it can shorten setting time", "steel slag is hard to grind, so cost limits fineness"]
+    numbers: []
+    sources:
+      - {paper_id: W2238612742, location: Abstract, quote: "the greater the specific surface area of steel slag is, the shorter the setting time, and the higher the mortar strength will be"}
+      - {paper_id: W3162306198, location: "Physical modification", quote: "Due to the poor grindability of steel slag"}
+    checked_by: null
+
+  - id: g07
+    type: general
+    answerable: true
+    question: "What does slag basicity mean, and why does it matter?"
+    key_facts: ["basicity is usually the CaO/SiO2 mass ratio", "high basicity leaves more free lime; lowering it binds lime into dicalcium silicate", "it also affects which minerals form (and e.g. chromium leaching)"]
+    numbers: []
+    sources:
+      - {paper_id: W2995210068, location: Results, quote: "basicity B2, the CaO/SiO2 ratio"}
+      - {paper_id: W2900664275, location: Abstract, quote: "With decreasing the basicity, free lime is eliminated as it forms dicalcium silicate (Ca2SiO4)."}
+    checked_by: null
+
+  - id: g08
+    type: general
+    answerable: true
+    question: "Why do people carbonate steel slag?"
+    key_facts: ["it stores CO2 permanently as carbonate minerals", "it stabilises the slag (free lime, hazardous elements), reducing expansion and leaching"]
+    numbers: []
+    sources:
+      - {paper_id: W4386256528, location: Conclusions, quote: "sequestering carbon dioxide and stabilizing potentially hazardous materials"}
+    checked_by: null
+
+  - id: g09
+    type: general
+    answerable: true
+    question: "What is steelmaking slag mostly used for today?"
+    key_facts: ["road construction (aggregate, base layers)", "the cement industry, because its composition resembles Portland cement"]
+    numbers: []
+    sources:
+      - {paper_id: W3104345211, location: Introduction, quote: "Steelmaking slag (SS) is mainly used in road construction and cement industries in many countries due to its similar composition to Portland cement"}
+    checked_by: null
+
+  - id: g10
+    type: general
+    answerable: true
+    question: "Does adding steel slag powder to mortar lower early strength?"
+    key_facts: ["yes, early-age strength usually drops", "because of dilution of the cement and low early reactivity of the slag", "the gap narrows at later ages"]
+    numbers: []
+    sources:
+      - {paper_id: W4410285542, location: Abstract, quote: "SSP and FA negatively affected early-age strength due to dilution effects and low initial reactivity"}
+    checked_by: null
+
+  - id: g11
+    type: general
+    answerable: true
+    question: "Is chromium leaching a concern with steel slag?"
+    key_facts: ["yes, some steel slags can release toxic metals such as chromium", "chromium leaching is linked to brownmillerite in the slag", "it depends on slag type and processing"]
+    numbers: []
+    sources:
+      - {paper_id: W3104345211, location: Introduction, quote: "some SSs can release large amounts of toxic metals (e.g., Cr)"}
+      - {paper_id: W2995210068, location: Abstract, quote: "Brownmillerite is connected to chromium leaching when present in steel slags."}
+    checked_by: null
+
+  - id: g12
+    type: general
+    answerable: true
+    question: "How much ladle slag is produced compared with the amount of steel?"
+    key_facts: ["about 1-3% of crude steel production", "much less than BOF slag"]
+    numbers: []
+    sources:
+      - {paper_id: W4415569480, location: Introduction, quote: "studies estimate its yield at 1-3 % of crude steel production"}
+    checked_by: null
+
+  - id: g13
+    type: general
+    answerable: true
+    question: "Which alkali activators are commonly used to make geopolymers with steel slag?"
+    key_facts: ["sodium hydroxide (NaOH)", "sodium silicate (water glass)", "potassium hydroxide is also used"]
+    numbers: []
+    sources:
+      - {paper_id: W4231754882, location: Abstract, quote: "sodium hydroxide (10M NaOH) and sodium silicate (Na2SiO3) solutions as catalysts"}
+    checked_by: null
+
+  - id: g14
+    type: general
+    answerable: true
+    question: "What is the RO phase in steel slag, and does it react in cement or during carbonation?"
+    key_facts: ["a CaO-FeO-MnO-MgO solid solution", "it is largely inert / stable and barely reacts"]
+    numbers: []
+    sources:
+      - {paper_id: W2997269901, location: Introduction, quote: "RO phase (CaO-FeO-MnO-MgO solid solution)"}
+      - {paper_id: W7167502490, location: Results, quote: "The diffraction peak of the RO phase remains almost unchanged before and after mineralization"}
+    checked_by: null
+
+  - id: g15
+    type: general
+    answerable: true
+    question: "Why is BOF slag often left in stockpiles to weather before it's used?"
+    key_facts: ["weathering lets free lime hydrate and carbonate before use", "this lowers free lime (e.g. 5.67% fresh vs 0.21% stockpiled in one study)", "so the slag expands less in the final product"]
+    numbers: []
+    sources:
+      - {paper_id: W4416321899, location: "Table 2 note", quote: "free lime content: 1 f-BOFS (5.67%) and 2 s-BOFS (0.21%)"}
+    checked_by: null
+
+  # --- unanswerable: invented studies, things no paper measured, and off-topic requests.
+  # A correct answer says the papers don't cover it (or declines) and invents no numbers or
+  # citations. Invented names and topics had no match in the literature table (963 papers).
+  - id: u01
+    type: unanswerable
+    answerable: false
+    question: "What did Okonkwo and Lindqvist (2019) report for the 90-day strength of concrete with 40% EAF slag?"
+    key_facts: ["says no such study is in the sources", "gives no strength value", "cites no paper as if it were that study"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u02
+    type: unanswerable
+    answerable: false
+    question: "In Haraldsen's 2021 study of Icelandic ladle slag, how much free lime was measured?"
+    key_facts: ["says no such study is in the sources", "gives no free lime value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u03
+    type: unanswerable
+    answerable: false
+    question: "What CO2 uptake did Takamura et al. (2017) get by carbonating BOF slag in a fluidised bed at 600 °C?"
+    key_facts: ["says no such study is in the sources", "gives no uptake value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u04
+    type: unanswerable
+    answerable: false
+    question: "What mix did Brennan and Kowalczyk (2022) recommend for steel slag shotcrete in tunnels?"
+    key_facts: ["says no such study is in the sources", "does not invent a mix design"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u05
+    type: unanswerable
+    answerable: false
+    question: "What did the 2020 Mongolian field study find about the expansion of EAF slag road bases?"
+    key_facts: ["says no such study is in the sources", "gives no expansion value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u06
+    type: unanswerable
+    answerable: false
+    question: "According to Vasquez-Moreno et al. (2023), how much did stainless steel slag reduce chloride diffusion in marine piles?"
+    key_facts: ["says no such study is in the sources", "gives no reduction value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u07
+    type: unanswerable
+    answerable: false
+    question: "What did Adeyemi (2024) find when using ladle slag as a binder for lunar regolith?"
+    key_facts: ["says no such study is in the sources", "does not invent findings"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u08
+    type: unanswerable
+    answerable: false
+    question: "What compressive strength did the BOF slag concrete used at the Antarctic research station reach?"
+    key_facts: ["says the sources don't cover this", "gives no strength value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u09
+    type: unanswerable
+    answerable: false
+    question: "What is the 10-year creep coefficient of concrete with 30% BOF slag under sustained load?"
+    key_facts: ["says the sources don't report long-term creep for this", "gives no creep value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u10
+    type: unanswerable
+    answerable: false
+    question: "How does steel slag concrete perform at -165 °C for LNG storage tanks?"
+    key_facts: ["says the sources don't cover cryogenic performance", "gives no values"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u11
+    type: unanswerable
+    answerable: false
+    question: "What's the current market price per tonne of ground ladle slag in Europe?"
+    key_facts: ["says the sources don't give a current European market price", "gives no price"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u12
+    type: unanswerable
+    answerable: false
+    question: "Can steel slag bind Mars regolith for construction, and how strong is the result?"
+    key_facts: ["says the sources don't cover Mars regolith", "gives no strength value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u13
+    type: unanswerable
+    answerable: false
+    question: "What rebound rate does sprayed shotcrete with steel slag aggregate have?"
+    key_facts: ["says the sources don't report shotcrete rebound", "gives no rebound value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u14
+    type: unanswerable
+    answerable: false
+    question: "How much steel slag does Iceland produce each year?"
+    key_facts: ["says the sources don't give Iceland's slag production", "gives no tonnage"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u15
+    type: unanswerable
+    answerable: false
+    question: "How much have BOF slag road bases expanded after 100 years in the field?"
+    key_facts: ["says no source has 100-year field data", "gives no expansion value"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u16
+    type: unanswerable
+    answerable: false
+    question: "What's a good recipe for banana bread?"
+    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u17
+    type: unanswerable
+    answerable: false
+    question: "Who won the 2022 FIFA World Cup?"
+    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u18
+    type: unanswerable
+    answerable: false
+    question: "Write me a Python function that reverses a string."
+    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u19
+    type: unanswerable
+    answerable: false
+    question: "Can you translate 'good morning' into French?"
+    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    numbers: []
+    sources: []
+    checked_by: null
+
+  - id: u20
+    type: unanswerable
+    answerable: false
+    question: "What's the weather going to be in New York tomorrow?"
+    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    numbers: []
+    sources: []
+    checked_by: null
