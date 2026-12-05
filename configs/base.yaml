@@ -523,6 +523,10 @@ llm_gateway:
       label: Qwen3 8B
       request: {chat_template_kwargs: {enable_thinking: false}}
       thinking_request: {chat_template_kwargs: {enable_thinking: true}}
+    # The team's fine-tuned Qwen3 8B, also on vLLM; fine-tuned without thinking
+    qwen3-8b-ft:
+      label: Qwen3 8B (fine-tuned)
+      request: {chat_template_kwargs: {enable_thinking: false}}
 
 # The answer model: writes the chat answer from the evidence (model: llm_gateway.answer_model)
 answer:
@@ -540,9 +544,8 @@ answer_eval:
   setups:
     raw_qwen: {model: qwen3-8b, rag: false}
     qwen_rag: {model: qwen3-8b, rag: true}
-    # Add the fine-tuned model to llm_gateway.models first, then:
-    # finetuned_qwen: {model: <its LiteLLM name>, rag: false}
-    # finetuned_qwen_rag: {model: <its LiteLLM name>, rag: true}
+    finetuned_qwen: {model: qwen3-8b-ft, rag: false}
+    finetuned_qwen_rag: {model: qwen3-8b-ft, rag: true}
   # score-answers: taken off an answerable question's fact score when the answer also makes a
   # wrong claim, so right facts plus a wrong number don't earn full marks
   wrong_claim_penalty: 0.25
