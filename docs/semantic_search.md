@@ -13,8 +13,8 @@ as a search index in the shared Drive folder (`_search_index/<parsed folder>/_em
 which anyone on the project can build or update.
 
 A search runs in two stages. First, meaning match and keyword (BM25) match find the 5 papers
-most likely to hold the answer. Then a reranker model reads the question with every passage of
-those papers, each with its paper's title, and orders them. Tables also carry their paper's title
+most likely to hold the answer. Then a reranker model (the team's fine-tuned bge-reranker-v2-m3,
+served by the LLM gateway at `/v1/rerank`) reads the question with every passage of those papers, each with its paper's title, and orders them. Tables also carry their paper's title
 in the index, since a table on its own is mostly numbers.
 
 ```bash
@@ -23,7 +23,7 @@ uv run build-index --rebuild            # rebuild everything, e.g. after changin
 uv run search-index "free lime volume stability"
 uv run build-index --parsed-folder _parsed_approved   # use another parsed folder (any command)
 
-# Score search on a fixed test set, over that set's own papers (run on a GPU, e.g. Colab)
+# Score search on a fixed test set, over that set's own papers
 uv run evaluate-retrieval --eval-set configs/retrieval_eval_heldout.yaml \
     --papers-dir papers/ --titles titles.json
 ```
@@ -36,8 +36,9 @@ uv run evaluate-retrieval --eval-set configs/retrieval_eval_heldout.yaml \
 - `parse-pdfs` updates the search index of the folder it parsed into once parsing is done, so
   newly parsed and re-parsed papers become searchable without a separate step. Pass
   `--skip-index` to leave the index alone.
-- The reranker is slow on a CPU (it scores about 400 passages per question); on a T4 GPU a
-  search takes about 7 seconds.
+- The reranker runs on the gateway, so searching needs `LLM_GATEWAY_URL` and `LLM_GATEWAY_KEY`
+  in `.env` but no local GPU; scoring the ~400 passages of one question takes a few seconds.
+  It reads at most 512 tokens of question + passage; longer passages are cut at the end.
 - `evaluate-retrieval` asks a fixed set of questions with known answers and reports how often
   the answer is in the top 5, 10 and 20 results. With `--papers-dir` it searches only the papers
   the set lists (`corpus:` in its YAML), from local `<paper id>.json` files; without it, it

@@ -5,7 +5,6 @@ description = "Steel slag literature pipeline and small language model"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "docling>=2.140.0",
     "faiss-cpu>=1.15.1",
     "fastapi>=0.141.1",
     "google-adk>=2.12.0",
@@ -22,7 +21,6 @@ dependencies = [
     "pyyaml>=6.0",
     "rank-bm25>=0.2.2",
     "requests>=2.31",
-    "sentence-transformers>=6.2.0",
     "uvicorn>=0.54.0",
 ]
 
@@ -63,6 +61,18 @@ dev = [
 notebook = [
     "ipykernel>=6.29",
 ]
+# Local models (all need torch) for parsing PDFs and building or evaluating the search index.
+# The chat API runs without them: it embeds and reranks through the LLM gateway, so a
+# deployment can install with --no-group indexing (docs/chat.md)
+indexing = [
+    "docling>=2.140.0",
+    "sentence-transformers>=6.2.0",
+    "transformers>=5.20.1",
+]
+
+[tool.uv]
+# A plain uv sync still installs everything a teammate needs
+default-groups = ["dev", "indexing"]
 
 [build-system]
 requires = ["hatchling"]

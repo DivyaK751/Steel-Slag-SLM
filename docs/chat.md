@@ -50,6 +50,15 @@ curl -N -X POST localhost:8765/chat -H 'content-type: application/json' \
   -d '{"session_id": "'"$(uuidgen)"'", "message": "What is steel slag used for?"}'
 ```
 
+The API embeds questions and reranks passages through the LLM gateway, so it needs no local
+model and no torch. A server that only runs the API can install without the `indexing` group
+(about 330 MB instead of 1.6 GB); the CLI commands still need the full `uv sync`:
+
+```bash
+uv sync --locked --no-dev --no-group indexing
+uv run --no-sync uvicorn backend.app:app --host 0.0.0.0 --port 8765
+```
+
 ## Chat UI
 
 `frontend/` is the chat in the browser (React + Vite + TypeScript). It needs Node 20 or newer,

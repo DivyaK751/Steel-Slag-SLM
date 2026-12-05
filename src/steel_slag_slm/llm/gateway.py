@@ -1,15 +1,19 @@
 """Call any chat-time model through the team's LiteLLM gateway (see docs/adr/005).
 
 The gateway speaks the OpenAI API, so the OpenAI SDK is pointed at its URL. A GatewayClient is
-bound to one model, so it can stand in wherever a JsonModel (complete_json) is expected.
+bound to one model, so it can stand in wherever a JsonModel (complete_json) is expected. A
+GatewayReranker scores passages with the reranker the gateway serves at /v1/rerank, and a
+GatewayEncoder embeds questions with the embedding model it serves at /v1/embeddings.
 """
 
 import json
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol
 
+import httpx
+import numpy as np
 from openai import OpenAI, omit
 from openai.types.chat import ChatCompletionMessageParam
 from openai.types.shared_params import ResponseFormatJSONSchema
@@ -20,6 +24,8 @@ from steel_slag_slm.config import LlmGatewaySettings
 _THINK_BLOCK = re.compile(r"^\s*<think>.*?</think>", re.DOTALL)
 _CODE_FENCE = re.compile(r"^\s*```(?:json)?\s*(.*?)\s*```\s*$", re.DOTALL)
 _THINK_OPEN, _THINK_CLOSE = "<think>", "</think>"
+# The reranker reads 512 tokens; vLLM rejects a longer question + passage unless asked to cut it
+RERANK_MAX_TOKENS = 512
 
 
 @dataclass(frozen=True, slots=True)
@@ -176,3 +182,89 @@ class GatewayClient:
             if delta.content:
                 yield from splitter.feed(delta.content)
         yield from splitter.flush()
+
+
+class GatewayReranker:
+    """The reranker behind the gateway; scores passages for a question (higher is better).
+
+    It is called at LiteLLM's /v1/rerank, which takes Cohere's request format.
+    """
+
+    def __init__(
+        self, settings: LlmGatewaySettings, model: str, http: httpx.Client | None = None
+    ) -> None:
+        self.model = model
+        self._url = settings.base_url.rstrip("/") + "/rerank"  # base_url ends in /v1
+        self._http = http or httpx.Client(timeout=settings.timeout_s)
+        self._headers = {"Authorization": f"Bearer {settings.api_key.get_secret_value()}"}
+
+    def score(self, query: str, passages: Sequence[str]) -> np.ndarray:
+        """Return one score per passage, in the passages' order.
+
+        Raises:
+            httpx.HTTPStatusError: If the gateway answers with an error.
+            ValueError: If the reply does not score every passage.
+        """
+        if not passages:
+            return np.zeros(0, dtype=np.float32)
+        response = self._http.post(
+            self._url,
+            headers=self._headers,
+            json={
+                "model": self.model,
+                "query": query,
+                "documents": list(passages),
+                "top_n": len(passages),
+                "return_documents": False,
+                "truncate_prompt_tokens": RERANK_MAX_TOKENS,  # passed on to vLLM
+            },
+        )
+        response.raise_for_status()
+        scores = np.full(len(passages), np.nan, dtype=np.float32)
+        for result in response.json()["results"]:  # sorted best first; index restores order
+            scores[result["index"]] = result["relevance_score"]
+        if np.isnan(scores).any():
+            raise ValueError(
+                f"{self.model} scored {np.count_nonzero(~np.isnan(scores))} "
+                f"of {len(passages)} passages"
+            )
+        return scores
+
+
+class GatewayEncoder:
+    """The embedding model behind the gateway, for questions searched against the index.
+
+    It must serve the model the index was built with locally (rag.embeddings.Embedder), or the
+    vectors are not comparable. The gateway returns unit-length vectors, so none are rescaled;
+    any query prefix is the caller's to add.
+    """
+
+    def __init__(self, settings: LlmGatewaySettings, model: str, client: OpenAI | None = None):
+        self.model = model
+        self._client = client or connect(settings)
+        self._dimension: int | None = None
+
+    @property
+    def dimension(self) -> int:
+        """The vectors' length, asked of the gateway once by embedding one word."""
+        if self._dimension is None:
+            self._dimension = int(self.encode(["dimension"]).shape[1])
+        return self._dimension
+
+    def encode(self, texts: Sequence[str]) -> np.ndarray:
+        """Return one float32 row per text, in the texts' order.
+
+        Raises:
+            ValueError: If the reply does not hold one vector per text.
+        """
+        if not texts:
+            return np.zeros((0, self.dimension), dtype=np.float32)
+        response = self._client.embeddings.create(
+            model=self.model,
+            input=list(texts),
+            encoding_format="float",  # the SDK would otherwise ask for base64
+        )
+        rows = sorted(response.data, key=lambda row: row.index)
+        if [row.index for row in rows] != list(range(len(texts))):
+            raise ValueError(f"{self.model} returned {len(rows)} vectors for {len(texts)} texts")
+        return np.asarray([row.embedding for row in rows], dtype=np.float32)

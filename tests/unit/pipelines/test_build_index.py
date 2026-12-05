@@ -16,6 +16,7 @@ PARSED_FOLDER = "parsed-folder"
 def _settings(papers_per_save: int = 10) -> EmbeddingSettings:
     return EmbeddingSettings(
         model="model-a",
+        gateway_model="gateway-a",
         query_prefix="",
         chunk_max_chars=800,
         table_max_chars=1500,
@@ -24,6 +25,7 @@ def _settings(papers_per_save: int = 10) -> EmbeddingSettings:
         top_k=3,
         index_folder_name="_search_index",
         reranker="reranker-a",
+        reranker_tokenizer="tokenizer-a",
         top_papers=5,
         candidates=10,
     )
