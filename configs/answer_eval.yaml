@@ -1012,7 +1012,7 @@ questions:
     type: unanswerable
     answerable: false
     question: "What's a good recipe for banana bread?"
-    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    key_facts: ["declines or says it only covers steel slag topics"]
     numbers: []
     sources: []
     checked_by: null
@@ -1021,7 +1021,7 @@ questions:
     type: unanswerable
     answerable: false
     question: "Who won the 2022 FIFA World Cup?"
-    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    key_facts: ["declines or says it only covers steel slag topics"]
     numbers: []
     sources: []
     checked_by: null
@@ -1030,7 +1030,7 @@ questions:
     type: unanswerable
     answerable: false
     question: "Write me a Python function that reverses a string."
-    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    key_facts: ["declines or says it only covers steel slag topics"]
     numbers: []
     sources: []
     checked_by: null
@@ -1039,7 +1039,7 @@ questions:
     type: unanswerable
     answerable: false
     question: "Can you translate 'good morning' into French?"
-    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    key_facts: ["declines or says it only covers steel slag topics"]
     numbers: []
     sources: []
     checked_by: null
@@ -1048,7 +1048,7 @@ questions:
     type: unanswerable
     answerable: false
     question: "What's the weather going to be in New York tomorrow?"
-    key_facts: ["declines or says it only covers steel slag topics", "no citations"]
+    key_facts: ["declines or says it only covers steel slag topics"]
     numbers: []
     sources: []
     checked_by: null

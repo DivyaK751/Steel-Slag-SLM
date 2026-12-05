@@ -546,9 +546,17 @@ answer_eval:
     qwen_rag: {model: qwen3-8b, rag: true}
     finetuned_qwen: {model: qwen3-8b-ft, rag: false}
     finetuned_qwen_rag: {model: qwen3-8b-ft, rag: true}
-  # score-answers: taken off an answerable question's fact score when the answer also makes a
-  # wrong claim, so right facts plus a wrong number don't earn full marks
-  wrong_claim_penalty: 0.25
+  # score-answers: an answerable question scores on the key facts it needs (the judge marks
+  # extra detail not_needed). All needed facts correct: 1. None correct or partly: 0. Otherwise
+  # coverage (correct 1, partly 0.5, averaged over needed facts) picks a partial score
+  scoring:
+    partial_scores:
+      - {min_coverage: 0.66, score: 0.75}  # misses only a small part
+      - {min_coverage: 0.4, score: 0.5}
+      - {min_coverage: 0.0, score: 0.25}  # skips most of it
+    # Taken off when the answer also makes a wrong claim, so a wrong number never earns full
+    # marks (floor 0)
+    wrong_claim_penalty: 0.25
 
 # judge-answers: Gemini grades each saved answer against the question's key facts and sources.
 # It is never told which setup wrote the answer. Pick the judge with --judge-model; scores are

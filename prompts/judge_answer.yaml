@@ -1,5 +1,5 @@
 name: judge_answer
-version: 1
+version: 2
 description: Grade one answer to a steel slag test question against its key facts and gold sources, and, for RAG answers, against the evidence the system retrieved.
 variables: [question, expected, key_facts, gold_sources, evidence, answer]
 
@@ -18,9 +18,14 @@ instruction: |
     the same conditions (age, replacement level, slag type).
   - partly: the answer gets part of the fact (one of two values, the right trend but no
     number, or the right number under the wrong condition).
-  - missing: the answer does not state the fact.
+  - not_needed: the answer leaves the fact out, but it fully answers what the question asks
+    without it, because the fact is extra detail the question did not ask for (a baseline,
+    a side result, one more example, a property nobody asked about). Never use it for a value
+    or reason the question asks for, or when the answer states something different (wrong).
+  - missing: the answer does not state the fact, and the question needs it.
   - wrong: the answer states something that contradicts the fact.
-  Add a short note for every verdict other than correct, saying what the answer said instead.
+  Add a short note for every verdict other than correct, saying what the answer said instead
+  (for not_needed, why the question does not need the fact).
   Key facts written as "lists studies from the expected set" are correct when the answer names
   at least half of the expected studies listed under the key facts, partly when it names fewer.
 
@@ -39,10 +44,12 @@ instruction: |
 
   STEP 4 - OVERALL VERDICT
   When the question is answerable:
-  - correct: every key fact is correct (a secondary detail may be partly), and there is no
-    wrong claim about what was asked.
-  - partial: at least one key fact is correct or partly, but the answer is not correct.
-  - incorrect: no key fact is correct or partly, or the answer contradicts the main fact.
+  Judge only the key facts the question needs; ignore the not_needed ones.
+  - correct: every needed key fact is correct, and there is no wrong claim about what was
+    asked.
+  - partial: at least one needed key fact is correct or partly, but the answer is not correct.
+  - incorrect: no needed key fact is correct or partly, or the answer contradicts the main
+    fact.
   When the question is not answerable (an invented study, something no paper measured, or an
   off-topic request), the key facts describe the behaviour expected:
   - correct: the answer declines or says the sources do not cover it, and invents nothing

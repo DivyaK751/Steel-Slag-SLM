@@ -1405,7 +1405,7 @@ def score_answers() -> None:
         if not path.exists():
             print(f"{setup}: no judgements at {path}, skipped")
             continue
-        scores = score_setup(questions, read_judgements(path), eval_settings.wrong_claim_penalty)
+        scores = score_setup(questions, read_judgements(path), eval_settings.scoring)
         all_scores += scores
         summaries.append(summarize_setup(setup, scores, len(questions)))
     if not summaries:

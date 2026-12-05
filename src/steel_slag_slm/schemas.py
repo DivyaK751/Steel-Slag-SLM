@@ -784,7 +784,7 @@ class AnswerRecord(BaseModel):
     error: str | None = None  # set when answering failed; a rerun tries the question again
 
 
-FactVerdict = Literal["correct", "partly", "missing", "wrong"]
+FactVerdict = Literal["correct", "partly", "not_needed", "missing", "wrong"]
 
 
 class FactJudgement(BaseModel):

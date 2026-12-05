@@ -198,13 +198,34 @@ class AnswerSetup(BaseModel):
     rag: bool
 
 
+class PartialScore(BaseModel):
+    """The score of a partly right answer covering at least min_coverage of its needed facts."""
+
+    min_coverage: float = Field(ge=0, lt=1)
+    score: float = Field(gt=0, lt=1)
+
+
+class AnswerScoring(BaseModel):
+    """How score-answers turns the judge's fact verdicts into a 0-1 score per answer."""
+
+    wrong_claim_penalty: float = Field(ge=0, le=1)  # taken off a score when a claim is wrong
+    partial_scores: list[PartialScore] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _highest_coverage_first(self) -> "AnswerScoring":
+        coverages = [tier.min_coverage for tier in self.partial_scores]
+        if coverages != sorted(coverages, reverse=True) or coverages[-1] != 0:
+            raise ValueError("partial_scores must go from highest min_coverage down to 0")
+        return self
+
+
 class AnswerEvalSettings(BaseModel):
     """How evaluate-answers runs: the setups to compare and where their answers go."""
 
     output_dir: Path  # one <setup>.jsonl per setup; git-ignored
     no_rag_prompt_name: str  # the system prompt for setups without RAG
     setups: dict[str, AnswerSetup]
-    wrong_claim_penalty: float = Field(ge=0, le=1)  # taken off a score when a claim is wrong
+    scoring: AnswerScoring
 
 
 class GcpSettings(BaseModel):
