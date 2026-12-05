@@ -2,12 +2,16 @@
 
 Order: what to keep in mind, how well the similar slags match, table values with their
 sources, then paper passages. Every item names where it came from, so the answer can cite it.
+Passages and table rows each have a size budget (agents/table_budget.py ranks the rows).
 """
 
-from steel_slag_slm.agents.question_form import QuestionForm
+from collections.abc import Sequence
+
+from steel_slag_slm.agents.question_form import FormColumn, QuestionForm
 from steel_slag_slm.agents.router import RoutePlan, ToolResults
+from steel_slag_slm.agents.table_budget import fit_lookup, rank_rows
 from steel_slag_slm.rag.similar_slags import SimilarSlags
-from steel_slag_slm.rag.slag_lookup import render_evidence
+from steel_slag_slm.rag.slag_lookup import lookup_rows, render_evidence
 
 NO_EVIDENCE = "No evidence was found in the extraction tables or the papers for this question."
 _REPLY_ONLY = {
@@ -48,16 +52,56 @@ def _passages(results: ToolResults) -> list[str]:
     return lines
 
 
+def _passages_within(results: ToolResults, max_chars: int) -> str:
+    """The passages section, lowest-ranked passages dropped until it fits; empty if none fit."""
+    passages = _passages(results)  # a heading, then one entry per passage, best first
+    while len(passages) > 1 and len("\n\n".join(passages)) > max_chars:
+        passages.pop()  # the lowest-ranked passage goes first
+    return "\n\n".join(passages) if len(passages) > 1 else ""
+
+
+def _lookup_text(
+    form: QuestionForm,
+    results: ToolResults,
+    columns: Sequence[FormColumn],
+    max_chars: int,
+) -> str:
+    """The table rows that fit in max_chars, best first, with a note on any left out."""
+    lookup = results.lookup
+    if lookup is None or not lookup.slags:
+        return ""
+    by_filters = results.similar is None  # else similar slags, already in similarity order
+    if by_filters:
+        searched = {hit.chunk.paper_id for hit in results.passages}
+        ranked = rank_rows(lookup, form.properties, columns, searched)
+    else:
+        ranked = lookup_rows(lookup)
+    fitted = fit_lookup(lookup, ranked, max_chars)
+    text = render_evidence(fitted.lookup)
+    if by_filters:
+        text = text.replace("## Similar slags", "## Slags matching the question", 1)
+    if fitted.rows_left_out:
+        text += (
+            f"\n\nLeft out to keep the evidence short: {fitted.rows_left_out} more rows from "
+            f"{fitted.papers_left_out} papers also matched. The rows above are the best matches, "
+            "not every value the tables hold."
+        )
+    return text
+
+
 def build_evidence(
     question: str,
     plan: RoutePlan,
     form: QuestionForm,
     results: ToolResults,
-    max_chars: int,
+    columns: Sequence[FormColumn],
+    passages_max_chars: int,
+    tables_max_chars: int,
 ) -> str:
-    """The evidence text for one message, cut to max_chars by dropping the last passages.
+    """The evidence text for one message: table values, then paper passages, each capped.
 
-    Table values come before passages and are never cut, since they carry the numbers.
+    Passages get up to passages_max_chars, lowest-ranked dropped first. Tables get
+    tables_max_chars plus whatever the passages leave unused, best rows first.
     """
     head = [f"# Question\n{question.strip()}"]
     if plan.reply_only:
@@ -66,20 +110,14 @@ def build_evidence(
     notes = _notes(form, results, similar)
     if notes:
         head.append("## Keep in mind\n" + "\n".join(f"- {note}" for note in notes))
+    passages = _passages_within(results, passages_max_chars)
+    table_budget = tables_max_chars + passages_max_chars - len(passages)
     tables: list[str] = []
     if similar is not None and similar.matches:
         tables.append("\n".join(_match_quality(similar)))
-    if results.lookup is not None and results.lookup.slags:
-        text = render_evidence(results.lookup)
-        if similar is None:  # slags chosen by the question's filters, not by similarity
-            text = text.replace("## Similar slags", "## Slags matching the question", 1)
-        tables.append(text)
-    if not tables and not results.passages:
+    lookup_text = _lookup_text(form, results, columns, table_budget)
+    if lookup_text:
+        tables.append(lookup_text)
+    if not tables and not passages:
         return "\n\n".join(head + [NO_EVIDENCE])
-    sections = head + tables
-    passages = _passages(results)
-    while len(passages) > 1 and len("\n\n".join([*sections, "\n\n".join(passages)])) > max_chars:
-        passages.pop()  # the lowest-ranked passage goes first
-    if len(passages) > 1:
-        sections.append("\n\n".join(passages))
-    return "\n\n".join(sections)
+    return "\n\n".join(head + tables + ([passages] if passages else []))
