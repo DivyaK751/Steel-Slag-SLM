@@ -3,6 +3,7 @@ from typing import get_args
 
 import pytest
 import yaml
+from pydantic import ValidationError
 
 from steel_slag_slm import config
 from steel_slag_slm.schemas import SteelSlagType
@@ -290,3 +291,22 @@ def test_answer_settings_load_from_base_config() -> None:
     assert settings.prompt_name == "answer_question"
     assert 0 <= settings.temperature <= 1
     assert settings.max_tokens is None or settings.max_tokens > 0
+
+
+def test_answer_eval_set_loads_with_unique_ids() -> None:
+    questions = config.load_answer_eval_set().questions
+
+    assert len({question.id for question in questions}) == len(questions)
+
+
+def test_answer_eval_set_rejects_duplicate_ids() -> None:
+    question = {
+        "id": "p1",
+        "type": "general",
+        "answerable": True,
+        "question": "?",
+        "key_facts": ["f"],
+    }
+
+    with pytest.raises(ValidationError):
+        config.AnswerEvalSet(questions=[question, question])

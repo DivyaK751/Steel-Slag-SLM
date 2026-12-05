@@ -525,3 +525,33 @@ answer:
   temperature: 0.2  # low, so answers stay close to the evidence
   # No cap: Gemini counts its thinking here, and a 2000 cap cut answers off mid-sentence
   max_tokens: null
+
+# evaluate-answers: the same questions (configs/answer_eval.yaml) answered by each setup.
+# Setups without RAG get the question alone, with the no-sources prompt the fine-tuned model
+# was trained on; setups with RAG run the chat's pipeline (reader: llm_gateway.reader_model).
+answer_eval:
+  output_dir: reports/answer_eval
+  no_rag_prompt_name: answer_without_sources
+  setups:
+    raw_qwen: {model: qwen3-8b, rag: false}
+    qwen_rag: {model: qwen3-8b, rag: true}
+    # Add the fine-tuned model to llm_gateway.models first, then:
+    # finetuned_qwen: {model: <its LiteLLM name>, rag: false}
+    # finetuned_qwen_rag: {model: <its LiteLLM name>, rag: true}
+  # score-answers: taken off an answerable question's fact score when the answer also makes a
+  # wrong claim, so right facts plus a wrong number don't earn full marks
+  wrong_claim_penalty: 0.25
+
+# judge-answers: Gemini grades each saved answer against the question's key facts and sources.
+# It is never told which setup wrote the answer. Pick the judge with --judge-model; scores are
+# kept per judge model, so compare setups judged by the same one
+answer_judge:
+  prompt_name: judge_answer
+  model: gemini-3.1-pro-preview
+  temperature: 0.0
+  max_concurrency: 4
+  call_timeout_s: 300
+  # US$ per 1M tokens (thinking billed as output); only these models can be the judge
+  prices:
+    gemini-3.8-flash: {input: 0.75, cached_input: 0.075, output: 3.75}  # 1.50 / 7.50 from 2027
+    gemini-3.1-pro-preview: {input: 2.00, cached_input: 0.20, output: 12.00}

@@ -12,6 +12,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 CONFIGS_DIR = PROJECT_ROOT / "configs"
 BASE_CONFIG_PATH = CONFIGS_DIR / "base.yaml"
 RETRIEVAL_EVAL_PATH = CONFIGS_DIR / "retrieval_eval.yaml"
+ANSWER_EVAL_PATH = CONFIGS_DIR / "answer_eval.yaml"
 SLAG_REFERENCE_PATH = CONFIGS_DIR / "slag_reference.yaml"
 # Kept outside the repo so a personal Google login can never be committed
 DEFAULT_GOOGLE_TOKEN_PATH = Path.home() / ".config" / "steel_slag_slm" / "google_token.json"
@@ -144,6 +145,68 @@ class RetrievalEvalSet(BaseModel):
     corpus: str | None = None
 
 
+AnswerQuestionType = Literal["paper_value", "paper_why", "table", "general", "unanswerable"]
+
+
+class AnswerSource(BaseModel):
+    """Where in a paper the facts of an answer test question are, with a quote to find them."""
+
+    paper_id: str
+    location: str
+    quote: str
+
+
+class ExpectedPaper(BaseModel):
+    """A paper a list question should name, and the value it reports."""
+
+    paper_id: str
+    value: str
+
+
+class AnswerQuestion(BaseModel):
+    """One answer test question: what a correct answer must state, and where that comes from."""
+
+    id: str
+    type: AnswerQuestionType
+    answerable: bool
+    question: str
+    key_facts: list[str] = Field(min_length=1)
+    numbers: list[float] = Field(default_factory=list)  # checked by code, with a tolerance
+    sources: list[AnswerSource] = Field(default_factory=list)
+    expected_papers: list[ExpectedPaper] = Field(default_factory=list)  # scored by recall
+    look_for: str | None = None  # what to search for in each expected paper
+    checked_by: str | None = None  # who verified the entry against the paper
+
+
+class AnswerEvalSet(BaseModel):
+    """The fixed questions every answer setup is tested on (configs/answer_eval.yaml)."""
+
+    questions: list[AnswerQuestion]
+
+    @model_validator(mode="after")
+    def _unique_ids(self) -> "AnswerEvalSet":
+        ids = [question.id for question in self.questions]
+        if len(ids) != len(set(ids)):
+            raise ValueError("question ids must be unique")
+        return self
+
+
+class AnswerSetup(BaseModel):
+    """One way of answering: a gateway model, with or without the RAG pipeline."""
+
+    model: str  # LiteLLM name; must be in llm_gateway.models
+    rag: bool
+
+
+class AnswerEvalSettings(BaseModel):
+    """How evaluate-answers runs: the setups to compare and where their answers go."""
+
+    output_dir: Path  # one <setup>.jsonl per setup; git-ignored
+    no_rag_prompt_name: str  # the system prompt for setups without RAG
+    setups: dict[str, AnswerSetup]
+    wrong_claim_penalty: float = Field(ge=0, le=1)  # taken off a score when a claim is wrong
+
+
 class GcpSettings(BaseModel):
     """The Google Cloud project and region that Vertex AI and BigQuery calls are billed to."""
 
@@ -235,6 +298,21 @@ class TokenPrices(BaseModel):
     input: float
     cached_input: float
     output: float  # thinking tokens are billed at this rate too
+
+
+class AnswerJudgeSettings(AgentSettings):
+    """How judge-answers grades saved answers; `model` is the default judge."""
+
+    prompt_name: str
+    max_concurrency: int
+    call_timeout_s: float
+    prices: dict[str, TokenPrices]  # every model allowed as judge, with its list price
+
+    @model_validator(mode="after")
+    def _default_has_price(self) -> "AnswerJudgeSettings":
+        if self.model not in self.prices:
+            raise ValueError(f"answer_judge.model {self.model!r} has no entry in its prices")
+        return self
 
 
 class DataExtractionSettings(AgentSettings):
@@ -658,6 +736,24 @@ def load_retrieval_eval_set(path: Path = RETRIEVAL_EVAL_PATH) -> RetrievalEvalSe
     """Read the fixed retrieval test set from configs/retrieval_eval.yaml."""
     raw: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
     return RetrievalEvalSet(**raw)
+
+
+def load_answer_eval_set(path: Path = ANSWER_EVAL_PATH) -> AnswerEvalSet:
+    """Read the fixed answer test set from configs/answer_eval.yaml."""
+    raw: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
+    return AnswerEvalSet(**raw)
+
+
+def load_answer_eval_settings(config_path: Path = BASE_CONFIG_PATH) -> AnswerEvalSettings:
+    """Build evaluate-answers' settings; output_dir is relative to the project root."""
+    raw = dict(_read_base_config(config_path)["answer_eval"])
+    raw["output_dir"] = PROJECT_ROOT / raw["output_dir"]
+    return AnswerEvalSettings(**raw)
+
+
+def load_answer_judge_settings(config_path: Path = BASE_CONFIG_PATH) -> AnswerJudgeSettings:
+    """Build the answer judge's settings (Gemini through Vertex, like the other agents)."""
+    return AnswerJudgeSettings(**_agent_section(_read_base_config(config_path), "answer_judge"))
 
 
 def load_slag_catalogue_settings(config_path: Path = BASE_CONFIG_PATH) -> SlagCatalogueSettings:

@@ -22,3 +22,4 @@ pdf_parsing_implementation_guide.pdf
 
 # Human-extraction sample PDFs (184 MB, kept in Drive)
 /human_extracted_data/pdfs/
+/reports/answer_eval/

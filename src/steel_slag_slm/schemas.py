@@ -767,3 +767,52 @@ class ChatEvent(BaseModel):
     text: str = ""
     citations: list[Citation] = Field(default_factory=list)  # only on a "citations" event
     process: ProcessTrace | None = None  # only on a "process" event
+
+
+class AnswerRecord(BaseModel):
+    """One setup's answer to one answer test question, with what it was built from."""
+
+    question_id: str
+    setup: str
+    model: str
+    rag: bool
+    answer: str = ""
+    evidence: str = ""  # what the answer model read; empty without RAG
+    tools: list[str] = Field(default_factory=list)  # the tools the router ran, in order
+    citations: list[Citation] = Field(default_factory=list)
+    seconds: float = 0.0
+    error: str | None = None  # set when answering failed; a rerun tries the question again
+
+
+FactVerdict = Literal["correct", "partly", "missing", "wrong"]
+
+
+class FactJudgement(BaseModel):
+    """The judge's verdict on one key fact of an answer test question."""
+
+    fact_number: int  # 1-based, in the order the key facts were given
+    verdict: FactVerdict
+    note: str = ""  # what the answer said instead, when not correct
+
+
+class AnswerJudgement(BaseModel):
+    """The judge's grading of one answer (the judge's JSON output)."""
+
+    facts: list[FactJudgement]
+    wrong_claims: list[str]  # statements that contradict the key facts, sources or evidence
+    unsupported_claims: list[str]  # specific claims backed by neither sources nor evidence
+    refused: bool  # the answer says it can't answer or the information isn't available
+    verdict: Literal["correct", "partial", "incorrect"]
+    reason: str  # one sentence
+
+
+class JudgedAnswer(BaseModel):
+    """One judged answer, saved with the judge model and what judging it cost."""
+
+    question_id: str
+    setup: str
+    judge_model: str
+    judgement: AnswerJudgement | None = None
+    usage: TokenUsage = Field(default_factory=TokenUsage)
+    cost_usd: float = 0.0
+    error: str | None = None  # set when judging failed; a rerun tries the answer again
