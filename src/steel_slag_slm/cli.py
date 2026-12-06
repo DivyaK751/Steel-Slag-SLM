@@ -107,9 +107,7 @@ from steel_slag_slm.pipelines.build_sft_dataset import (
     run_build_sft_dataset,
 )
 from steel_slag_slm.pipelines.build_sft_evidence import (
-    done_ids,
     read_knowledge_questions,
-    read_records,
     run_sft_evidence,
     summarize,
 )
@@ -136,6 +134,7 @@ from steel_slag_slm.pipelines.generalize_paper_qa import (
     run_generalize_paper_qa,
 )
 from steel_slag_slm.pipelines.generate_paper_qa import format_paper_qa_summary, run_paper_qa
+from steel_slag_slm.pipelines.jsonl_records import done_ids, read_records
 from steel_slag_slm.pipelines.judge_extraction import adjudicate_run, judge_run
 from steel_slag_slm.pipelines.paper_selection import select_papers
 from steel_slag_slm.pipelines.parse_pdfs import format_parse_summary, run_pdf_parsing
@@ -855,7 +854,7 @@ def build_sft_evidence() -> None:
     if args.paper_ids:
         papers = [paper for paper in papers if paper in set(args.paper_ids)]
     papers = papers[: args.max_papers]
-    done = done_ids(settings.output_dir) if settings.output_dir.exists() else set()
+    done = done_ids(settings.output_dir)
     todo = [q for q in questions if q.paper_id in set(papers) and q.id not in done]
     print(f"{len(papers)} training papers: {len(todo)} questions to do, {len(done)} already done")
     if todo:

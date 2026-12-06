@@ -13,12 +13,9 @@ Whether the search itself found the key passages is kept too: it measures retrie
 
 import hashlib
 import json
-import logging
 import re
-import threading
 from collections import Counter
 from collections.abc import Callable, Iterable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
@@ -27,11 +24,11 @@ from steel_slag_slm.agents.evidence_package import build_evidence
 from steel_slag_slm.agents.router import ToolResults
 from steel_slag_slm.agents.table_fit import TableFit
 from steel_slag_slm.config import QuestionRoutingSettings, SftEvidenceSettings
+from steel_slag_slm.pipelines.jsonl_records import write_records
 from steel_slag_slm.pipelines.prepare_evidence import PreparedEvidence
 from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.slag_lookup import lookup_of
 
-logger = logging.getLogger(__name__)
 Variant = Literal["key_in", "paper_out"]
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+")
 _MIN_SENTENCE_CHARS = 30  # shorter pieces ("Table 2.") match by chance
@@ -242,14 +239,6 @@ def build_record(
     }
 
 
-def done_ids(output_dir: Path) -> set[str]:
-    """The IDs of the questions already written to output_dir, so a rerun skips them."""
-    ids = set()
-    for path in output_dir.glob("*.jsonl"):
-        ids |= {json.loads(line)["id"] for line in path.read_text().splitlines() if line}
-    return ids
-
-
 def summarize(records: Sequence[dict[str, Any]]) -> list[str]:
     """Report lines: what was built, and how often the search found the key passages."""
     ok = [r for r in records if r.get("status") == "ok"]
@@ -276,16 +265,6 @@ def summarize(records: Sequence[dict[str, Any]]) -> list[str]:
     return lines
 
 
-def read_records(output_dir: Path) -> list[dict[str, Any]]:
-    """Every record written to output_dir so far."""
-    return [
-        json.loads(line)
-        for path in sorted(output_dir.glob("*.jsonl"))
-        for line in path.read_text().splitlines()
-        if line
-    ]
-
-
 def run_sft_evidence(
     questions: Sequence[TrainingQuestion],
     prepare: Callable[[str], PreparedEvidence],
@@ -300,38 +279,23 @@ def run_sft_evidence(
     A question that fails (model or search error), or comes up once over_budget() is true, is
     left out, so the next run does it. Returns how many questions ended in each status.
     """
-    settings.output_dir.mkdir(parents=True, exist_ok=True)
-    lock = threading.Lock()
-    outcomes: Counter[str] = Counter()
 
-    def build_one(question: TrainingQuestion) -> None:
-        if over_budget():
-            with lock:
-                outcomes["over_budget"] += 1
-            return
-        try:
-            record = build_record(
-                question,
-                prepare(question.question),
-                search_paper,
-                routing.search_top_k,
-                settings.evidence_max_chars,
-                settings.paper_out_percent,
-                table_fit,
-            )
-        except Exception:  # one failed question must not stop hours of work
-            logger.exception("Evidence failed for %s; a rerun retries it", question.id)
-            record = {"status": "failed"}
-        with lock:
-            outcomes[record["status"]] += 1
-            if record["status"] != "failed":  # failed ones are retried by the next run
-                path = settings.output_dir / f"{question.paper_id}.jsonl"
-                with path.open("a", encoding="utf-8") as file:
-                    file.write(json.dumps(record, ensure_ascii=False) + "\n")
-            done = sum(outcomes.values())
-            if done % 25 == 0 or done == len(questions):
-                logger.info("%d/%d questions done", done, len(questions))
+    def build(question: TrainingQuestion) -> dict[str, Any]:
+        return build_record(
+            question,
+            prepare(question.question),
+            search_paper,
+            routing.search_top_k,
+            settings.evidence_max_chars,
+            settings.paper_out_percent,
+            table_fit,
+        )
 
-    with ThreadPoolExecutor(max_workers=settings.concurrency) as pool:
-        list(pool.map(build_one, questions))
-    return outcomes
+    return write_records(
+        questions,
+        build,
+        lambda question: question.id,
+        settings.output_dir,
+        settings.concurrency,
+        over_budget,
+    )
