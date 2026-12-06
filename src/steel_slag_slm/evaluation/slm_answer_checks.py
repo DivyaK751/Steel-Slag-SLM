@@ -36,18 +36,19 @@ class AnswerChecks:
 
     @property
     def problems(self) -> list[str]:
-        """Rule breaks that make the answer unusable as a training target."""
+        """Rule breaks that make the answer unusable as a training target, as "kind: detail"."""
         found = []
         if self.unknown_labels:
-            found.append(f"cites labels not in the evidence: {', '.join(self.unknown_labels)}")
+            labels = ", ".join(self.unknown_labels)
+            found.append(f"unknown_label: cites {labels}, not in the evidence")
         if self.confidence is None:
-            found.append('no "Confidence: <high, medium or low> - <reason>" line at the end')
+            found.append('confidence: no "Confidence: <level> - <reason>" line at the end')
         elif self.confidence == "high" and self.cited_papers < 2:
-            found.append("confidence is high, but the answer cites fewer than two papers")
+            found.append("confidence: high, but the answer cites fewer than two papers")
         if self.background_has_values:
-            found.append("the general background paragraph holds numbers or labels")
+            found.append("background: the background paragraph holds numbers or labels")
         if self.word_count < _MIN_WORDS:
-            found.append("the answer is too short to be useful")
+            found.append("other: the answer is too short to be useful")
         return found
 
 

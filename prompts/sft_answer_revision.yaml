@@ -1,0 +1,18 @@
+name: sft_answer_revision
+version: 1
+description: Added after the question and evidence when Gemini rewrites a fine-tuning answer that failed the checks or the judge. The training example keeps only the final answer, without this.
+variables: [answer, problems]
+
+instruction: ""
+
+input_template: |
+
+  <previous_answer>
+  {answer}
+  </previous_answer>
+
+  A review found these problems in the previous answer:
+  {problems}
+
+  Write the whole answer again for the question and evidence above: fix every problem and
+  keep what was right. Write only the new answer.

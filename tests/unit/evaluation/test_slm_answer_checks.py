@@ -51,7 +51,7 @@ def test_high_confidence_needs_two_papers() -> None:
     answer = "Free lime was 0.96% [S1] (Wang et al., 2020) in this slag.\nConfidence: high - clear"
 
     assert check_answer(answer, EVIDENCE).problems == [
-        "confidence is high, but the answer cites fewer than two papers"
+        "confidence: high, but the answer cites fewer than two papers"
     ]
 
 
