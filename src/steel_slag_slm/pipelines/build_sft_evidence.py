@@ -50,7 +50,9 @@ def read_knowledge_questions(directory: Path) -> list[TrainingQuestion]:
     """The questions of every generate-paper-qa --knowledge file in directory, in file order."""
     questions = []
     for path in sorted(directory.glob("*.json")):
-        paper = json.loads(path.read_text())
+        if path.name.startswith("."):  # "._W123.json": macOS metadata copied by tar or zip
+            continue
+        paper = json.loads(path.read_text(encoding="utf-8"))
         for index, item in enumerate(paper.get("questions", [])):
             questions.append(
                 TrainingQuestion(
