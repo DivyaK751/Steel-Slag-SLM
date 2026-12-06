@@ -296,3 +296,29 @@ rewrite), 60 dropped. This run cost $18.25 ($0.0246 an answer); step C in all, $
   rather than editing Gemini's text, so 956 answers go to training. 139 have a background
   paragraph.
 - Caching stayed near 1% for the writer and 0% for the judge, as in the pilots.
+
+## Table questions and small talk (2026-12-06)
+
+About $21 of the $50 was left after step C, so the table questions came back.
+
+- **Table questions** (`build-table-qa`). Gemini (medium thinking) reads one training
+  paper's extracted values, rendered exactly as the chat shows them, and writes up to 3
+  questions: recall, compare or calculate. A user's wording is required: slag type and
+  conditions, never "the paper" or a label.
+  - Each question lists the numbers its answer needs. It's kept only if all of them are in
+    the paper's rows, and they become its key passage ("Table data reports: ..."), which
+    step B's existing check reads as numbers that must be in the evidence.
+  - Papers come in a fixed hash order, 85 of them for about 250 questions. Papers with only
+    chemistry are skipped. Any training paper with catalogue slags counts, not only the 104
+    of the knowledge questions.
+  - IDs end in "-t<n>", and step C answers all of them outside the 1,000-answer cap.
+- **The Japanese records** are rebuilt with `build-sft-evidence --redo-missing-keys`. It
+  removes every key_in record whose evidence lacks its key passages (170) and builds them
+  again. The 81 with paraphrased quotes will fail the same way, about $0.50 wasted, but
+  the rule stays simple.
+- **Small talk** (`build-small-talk`): Gemini writes 60 chat and 40 off-topic messages
+  once, then replies to each with `answer_question_slm` and the evidence the chat gives
+  such a message (the reply instruction). Replies with a label, a confidence line or over
+  60 words are dropped. These need no search, so they skip steps B and C.
+- **Expected cost:** table questions about $1.50, small talk about $0.30, step B about
+  $2.50, step C about $8. That leaves about $9 for step F.
