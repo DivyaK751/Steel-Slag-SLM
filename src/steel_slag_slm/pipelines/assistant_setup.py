@@ -34,7 +34,6 @@ from steel_slag_slm.pipelines.prepare_evidence import (
 )
 from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
-from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.schemas import PaperCitation
 
@@ -66,8 +65,6 @@ class Assistant:
     answer_settings: AnswerSettings
     paper_citations: PaperCitations  # title, authors, year and DOI of papers, by OpenAlex id
     connect_model: ModelConnector
-    # (query, paper_id, top_k) -> that paper's passages, best first; the chat doesn't use it
-    search_paper: Callable[[str, str, int], list[SearchHit]] | None = None
 
     def with_models(self, choice: ModelChoice) -> "Assistant":
         """This assistant reading and writing with the chosen models; the rest is shared."""
@@ -97,23 +94,29 @@ class Assistant:
         )
 
 
-def build_assistant(
-    parsed_folder: str | None = None,
-    reader_model: str | None = None,
-    answer_model: str | None = None,
-    keep_paper: Callable[[str], bool] | None = None,
-) -> Assistant:
-    """Connect to Drive, BigQuery and the gateway and load the search index (slow: once).
+@dataclass(frozen=True, slots=True)
+class Retrieval:
+    """The parts of the chat that turn a read question into evidence; none needs the gateway."""
 
-    Model names left as None use llm_gateway.reader_model / answer_model in base.yaml.
+    read_prompt: PromptTemplate
+    columns: list[FormColumn]
+    tools: RouteTools
+    routing: QuestionRoutingSettings
+    examples: ExamplePicker
+    retriever: TwoStageRetriever
+    paper_citations: PaperCitations
+
+
+def build_retrieval(
+    parsed_folder: str | None = None, keep_paper: Callable[[str], bool] | None = None
+) -> Retrieval:
+    """Connect to Drive and BigQuery and load the search index and reranker (slow: once).
+
     keep_paper, if given, limits the paper search and the catalogue to the papers it
     accepts (fine-tuning data is built from training papers only).
     """
     routing = load_question_routing_settings()
     embedding = load_embedding_settings()
-    gateway = load_llm_gateway_settings()
-    answer_settings = load_answer_settings()
-
     drive_service, _ = connect_to_parsed_folder(parsed_folder)
     encoder = Embedder(embedding.model)
     store = load_store(
@@ -147,16 +150,11 @@ def build_assistant(
         keep_paper,
     )
     papers_table = load_papers_table()
-    sdk = connect(gateway)  # one connection pool for every model the chat switches to
-
-    def connect_model(model: str, thinking: bool) -> GatewayClient:
-        return GatewayClient(gateway, model, sdk, thinking)
 
     def paper_citations(paper_ids: Sequence[str]) -> dict[str, PaperCitation]:
         return read_citations(client, papers_table, paper_ids) if paper_ids else {}
 
-    return Assistant(
-        reader=connect_model(reader_model or gateway.reader_model, False),
+    return Retrieval(
         read_prompt=load_prompt(routing.prompt_name),
         columns=load_form_columns(
             client, f"{data_project}.{catalogue_settings.dataset}", routing.max_listed_values
@@ -164,10 +162,38 @@ def build_assistant(
         tools=tools,
         routing=routing,
         examples=ExamplePicker(load_examples(routing.examples_name), routing.examples_k, encoder),
+        retriever=retriever,
+        paper_citations=paper_citations,
+    )
+
+
+def build_assistant(
+    parsed_folder: str | None = None,
+    reader_model: str | None = None,
+    answer_model: str | None = None,
+) -> Assistant:
+    """Load the retrieval parts and connect to the gateway (slow: once).
+
+    Model names left as None use llm_gateway.reader_model / answer_model in base.yaml.
+    """
+    retrieval = build_retrieval(parsed_folder)
+    gateway = load_llm_gateway_settings()
+    answer_settings = load_answer_settings()
+    sdk = connect(gateway)  # one connection pool for every model the chat switches to
+
+    def connect_model(model: str, thinking: bool) -> GatewayClient:
+        return GatewayClient(gateway, model, sdk, thinking)
+
+    return Assistant(
+        reader=connect_model(reader_model or gateway.reader_model, False),
+        read_prompt=retrieval.read_prompt,
+        columns=retrieval.columns,
+        tools=retrieval.tools,
+        routing=retrieval.routing,
+        examples=retrieval.examples,
         writer=connect_model(answer_model or gateway.answer_model, False),
         answer_prompt=load_prompt(answer_settings.prompt_name),
         answer_settings=answer_settings,
-        paper_citations=paper_citations,
+        paper_citations=retrieval.paper_citations,
         connect_model=connect_model,
-        search_paper=lambda query, paper, top_k: retriever.search(query, top_k, paper),
     )
