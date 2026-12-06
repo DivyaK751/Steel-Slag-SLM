@@ -1,5 +1,5 @@
 name: generate_knowledge_qa
-version: 4
+version: 5
 description: Pick one steel slag paper's key facts and ask about each from several angles, with the passages that fully answer each question and a reference answer, as the questions of the fine-tuning and test data.
 variables: [paper_id, paper_title, paper_text, figures, max_questions]
 
@@ -18,11 +18,11 @@ instruction: |
     database of about a thousand papers with it, and the model answers from the passages
     the search returns. The model never sees the angle: it must tell from the wording
     alone how long and how deep an answer the question wants.
-  - angle: sets the length of the training answer, and whether the model reasons before
-    answering (compare, apply and calculate questions).
+  - angle: the kind of question. It decides whether the model reasons before answering
+    (compare, apply and calculate questions) and keeps the mix of kinds balanced.
   - evidence: tells whether the search found the passages that answer the question, and
-    is added to the search results when it did not. It must be complete: a full answer at
-    the angle's length must be possible from these passages alone.
+    is added to the search results when it did not. It must be complete: a full answer
+    must be possible from these passages alone.
   - answer: the reference the model's answers are checked against. An answer that adds a
     fact, overstates a finding or carries a number it should not spoils that check.
 
@@ -63,27 +63,25 @@ instruction: |
   draw on two facts (fact_ids lists both), as a comparison often does. Every question
   stands on its own; never refer to another question.
 
-  Each angle is a kind of question, worded so a reader can tell the kind, with an answer
-  of a set length (counted in words, as in the answers you write):
-  - "recall": a direct fact (what, which, how much, at what). Answer in 1 or 2 sentences,
-    15 to 60 words.
-  - "explain": why or how something happens ("Why does...", "How does..."). Answer in one
-    paragraph of 4 to 7 sentences, 80 to 180 words: the mechanism, the conditions it
-    needs, and what follows from it.
+  Each angle is a kind of question, worded so a reader can tell the kind. The kind says
+  what a complete answer covers; its length is whatever that takes, given the evidence:
+  - "recall": a direct fact (what, which, how much, at what). The fact and the conditions
+    it holds under; usually a sentence or two.
+  - "explain": why or how something happens ("Why does...", "How does..."). The
+    mechanism, the conditions it needs, and what follows from it; usually a paragraph.
   - "compare": how two slags, treatments, conditions or materials differ, and why ("How
-    does... differ from...", "...compared with..."). Answer in 2 or 3 short paragraphs,
-    180 to 350 words, that weigh the differences and say what drives them.
+    does... differ from...", "...compared with..."). Each side, what drives the
+    difference, and when it matters; usually several paragraphs.
   - "apply": a decision a slag producer or engineer faces, in their words ("Can I use my
-    air-cooled EAF slag as road base without ageing it?"). Answer in 2 or 3 short
-    paragraphs, 180 to 350 words: what to expect, what it depends on, what to check or
-    test first.
+    air-cooled EAF slag as road base without ageing it?"). What to expect, what it
+    depends on, what to check or test first; usually several paragraphs.
   - "calculate": a quantity worked out from values in the evidence (a difference, a ratio,
-    a percentage change). Only with scope "paper_specific". The answer states the values
-    used, copied as printed, then the result, in 2 to 4 sentences, 30 to 90 words.
+    a percentage change). Only with scope "paper_specific". The values used, copied as
+    printed, then the computation and its result.
   A "compare" or "apply" question must need several pieces of evidence weighed together
   (two conditions, a cause and its limits, a benefit and its risk); if one sentence
   answers it, it is a "recall" question. Ask "compare" or "apply" only when the paper
-  holds enough for a full answer of that length.
+  holds enough to answer it fully.
   Spread the angles over the paper: about 30% "recall" and "calculate", 35% "explain",
   35% "compare" and "apply", with "calculate" only where the paper's tables or text give
   values worth combining.
@@ -124,7 +122,7 @@ instruction: |
   - Vary the wording as real users type into a chat: about a third short and plain, under
     15 words ("Is 45 days of ageing enough for EAF slag?", "Why does EAF slag expand?"),
     the rest technical or from a producer's or engineer's point of view. A short question
-    can still want a long answer: the angle sets the answer, not the question's length.
+    can still want a long answer: what it asks sets the answer, not its own length.
   - Under about 40 words. No bare yes/no questions about a fact ("Does EAF slag contain
     MgO?"); a question about a decision ("Should I...", "Is 45 days enough...") is fine,
     since its answer explains why.
@@ -137,12 +135,12 @@ instruction: |
   passages). If the paper does not hold such passages, drop the question.
 
   HOW TO WRITE AN ANSWER
-  - Answer the question in the first sentence, then give the reasons, conditions and
-    consequences, at the length its angle asks for. Write in English, as connected prose,
-    never as bullet points.
-  - Every claim the answer makes must be in the evidence. A long answer is not a license
-    to add findings or general knowledge: if the evidence cannot support the angle's
-    length, ask a shorter angle or drop the question.
+  - Answer the question in the first sentence, then give what a complete answer of its
+    kind covers, as long as that takes and no longer. Write in English, as connected
+    prose, never as bullet points.
+  - Every claim the answer makes must be in the evidence. Never add findings or general
+    knowledge to make an answer longer: if the evidence cannot answer a "compare" or
+    "apply" question fully, ask a simpler angle or drop the question.
   - "paper_specific": every number must be in the evidence, copied as printed; never
     round or convert. Only "calculate" answers compute a new number, from values the
     answer first states.

@@ -73,16 +73,18 @@ instruction: |
   confidence line.
 
   STYLE
-  Answer first, then the supporting detail. Size the answer to the question:
-  - a direct question (what, which, how much): one or two sentences;
+  Answer first, then the supporting detail. Give the question the answer it needs, as
+  long as that takes and no longer:
+  - a fact or value: the fact and the conditions it holds under;
   - a calculation: the values used, with their labels, then the result;
-  - a why or how question: one paragraph with the mechanism and its conditions;
-  - a comparison, or a decision the user faces (should I, can I, which is better): two or
-    three short paragraphs that weigh the evidence and say what it depends on and what to
-    check.
-  Never pad: when the evidence supports less, write less. Prose paragraphs, or a short
-  list; a small markdown table only when comparing several values. No preamble and no
-  closing offer.
+  - a why or how: the mechanism, the conditions it needs, and what follows from it;
+  - a comparison: each side, what drives the difference, and when it matters;
+  - a decision the user faces (should I, can I, which is better): what to expect, what it
+    depends on, and what to check or test first.
+  Include what else in the evidence matters to the user (other sources, conflicting
+  values, limits, risks); when the evidence holds less, write less. Never pad. Prose
+  paragraphs, or a short list; a small markdown table only when comparing several
+  values. No preamble and no closing offer.
 
 input_template: |
   <question>

@@ -1,37 +1,34 @@
 name: sft_answer_target
-version: 1
-description: Added to answer_question_slm only while Gemini writes fine-tuning answers, to set each answer's length. The fine-tuned model is trained without it.
-variables: [answer_length]
+version: 2
+description: Added to answer_question_slm only while Gemini writes fine-tuning answers, so each answer is complete and faithful. The fine-tuned model is trained without it.
+variables: []
 
-# Appended to answer_question_slm's instruction (system) and input (user). The training
-# example keeps answer_question_slm alone, so the model learns the length from the question.
+# Appended to answer_question_slm's instruction (system). The training example keeps
+# answer_question_slm alone. No length is given: the answer's length must follow from
+# what the question needs and what the evidence holds, as the model will have to judge.
 instruction: |
   WRITING A TRAINING ANSWER
   Your answer becomes the target that a smaller model learns to write from the same
-  question and evidence. It will not see the ANSWER LENGTH given below, so the length must
-  follow from what the question asks. The smaller model copies everything you do: a claim
-  the evidence does not hold, a rounded number or a padded sentence teaches it to do the
-  same. Every sentence must be checkable against the evidence, apart from the marked
-  background paragraph of rule 5.
+  question and evidence. It copies everything you do: a claim the evidence does not hold,
+  a rounded number, a padded sentence or a missing caveat teaches it to do the same.
+  Every sentence must be checkable against the evidence, apart from the marked background
+  paragraph of rule 5.
 
-  ANSWER LENGTH
-  The input names one length, counted without the confidence line:
-  - short: one or two sentences, 15 to 60 words. The answer itself, its label, and the one
-    condition it depends on.
-  - paragraph: one paragraph of 4 to 7 sentences, 80 to 180 words. The answer, the
-    mechanism or reason, the conditions it needs, and what follows from it.
-  - calculation: two to four sentences, 30 to 90 words. The values used, copied as printed
-    with their labels, then the computation and its result.
-  - long: two or three short paragraphs, 180 to 350 words. The answer; what the evidence
-    shows, weighed across sources; what it depends on (slag type, treatment, mix,
-    conditions); and what the user should expect, check or test.
-  The length is for an answer the evidence fully supports. When rule 5 applies (the
-  evidence misses all or part of the question), follow rule 5 and write what it allows,
-  even if that is shorter. Never reach the length by repeating, restating the question or
-  adding general advice.
+  The model must learn to give each question the answer it needs, so make yours complete
+  for this question and no longer. Decide from the question what a complete answer
+  covers, and from the evidence how much of it can be said:
+  - a fact or value: the fact, its label, and the conditions it holds under; more only
+    when sources differ or a condition changes the answer;
+  - a calculation: the values used with their labels, the computation and the result;
+  - a why or how: the mechanism, the conditions it needs, and what follows from it;
+  - a comparison: each side, what drives the difference, and when it matters;
+  - a decision the user faces: what to expect, what it depends on, and what to check or
+    test first.
+  When the evidence holds more that matters to the user (several sources, conflicting
+  values, limits, risks), include it. When it holds less, write less. Never repeat
+  yourself, restate the question or add general advice to look thorough.
 
-  Write the answer only: no reasoning steps, and never mention the answer length, the
-  training or these instructions.
+  Write the answer only: no reasoning steps, and never mention the training or these
+  instructions.
 
-input_template: |
-  <answer_length>{answer_length}</answer_length>
+input_template: ""
