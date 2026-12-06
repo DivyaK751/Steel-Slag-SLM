@@ -6,15 +6,17 @@ Run with: uv run uvicorn backend.app:app --reload --port 8765
 import logging
 from collections.abc import AsyncIterator, Callable, Iterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, get_args
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from backend.sessions import SessionStore
-from steel_slag_slm.config import LlmGatewaySettings, load_llm_gateway_settings
+from steel_slag_slm.config import PROJECT_ROOT, LlmGatewaySettings, load_llm_gateway_settings
 from steel_slag_slm.data.knowledge_sources import page_papers
 from steel_slag_slm.data.slag_catalogue import OXIDE_LABELS
 from steel_slag_slm.pipelines.answer_message import ChatSession, answer_message
@@ -38,6 +40,8 @@ MAX_ROWS_PER_PAGE = 100
 SERVER_ERROR_MESSAGE = "Something went wrong while answering. Please try again."
 # no-transform/X-Accel-Buffering stop proxies from holding events back until the stream ends
 SSE_HEADERS = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
+# The built chat UI (npm run build); served by the API when deployed, by Vite in development
+FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
 
 
 class ChatRequest(BaseModel):
@@ -122,11 +126,13 @@ def create_app(
     gateway: LlmGatewaySettings | None = None,
     stats: KnowledgeStats | None = None,
     sources: SourceReaders | None = None,
+    frontend_dir: Path | None = None,
 ) -> FastAPI:
     """Build the API. Without an answer function (tests pass a fake), the real assistant is
     built at startup: the search index, models and BigQuery tools, once for every chat.
     Without gateway settings, they are read from base.yaml and .env. stats is what GET /stats
-    reports and sources what GET /sources/* list; the real assistant brings its own."""
+    reports and sources what GET /sources/* list; the real assistant brings its own.
+    frontend_dir, if it exists, is served at / for every path the API routes don't take."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -225,7 +231,11 @@ def create_app(
         events = stream_answer(request.app.state.answer, chat_request.message, session, choice)
         return StreamingResponse(events, media_type="text/event-stream", headers=SSE_HEADERS)
 
+    # Mounted last: routes match in order, so every API path above wins over the UI's files
+    if frontend_dir is not None and frontend_dir.is_dir():
+        app.mount("/", StaticFiles(directory=frontend_dir, html=True), name="frontend")
+
     return app
 
 
-app = create_app()
+app = create_app(frontend_dir=FRONTEND_DIST_DIR)

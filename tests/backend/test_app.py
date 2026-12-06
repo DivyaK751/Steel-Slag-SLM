@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterator
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -292,3 +293,19 @@ def test_chat_with_an_unknown_model_is_rejected_before_streaming(client: TestCli
     assert response.status_code == 422
     assert "gpt-unknown" in response.json()["detail"]
     assert CHOICES == []
+
+
+def test_app_serves_the_built_ui_without_hiding_api_routes(tmp_path: Path) -> None:
+    (tmp_path / "index.html").write_text("<!doctype html><title>chat</title>")
+    app = create_app(answer=fake_answer, gateway=GATEWAY, frontend_dir=tmp_path)
+    with TestClient(app) as ui_client:
+        page = ui_client.get("/")
+        assert page.status_code == 200
+        assert "<title>chat</title>" in page.text
+        assert ui_client.get("/health").json() == {"status": "ok"}
+        assert ui_client.get("/models").json()["reader_default"] == "gemini"
+
+
+def test_app_without_a_built_ui_serves_only_the_api() -> None:
+    with TestClient(create_app(answer=fake_answer, gateway=GATEWAY)) as api_client:
+        assert api_client.get("/").status_code == 404
