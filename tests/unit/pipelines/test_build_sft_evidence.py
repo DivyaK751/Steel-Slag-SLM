@@ -2,6 +2,7 @@ import json
 
 from steel_slag_slm.agents.question_form import QuestionForm
 from steel_slag_slm.agents.router import RoutePlan, ToolCall, ToolResults
+from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry
 from steel_slag_slm.pipelines.build_sft_evidence import (
     TrainingQuestion,
     build_record,
@@ -9,9 +10,11 @@ from steel_slag_slm.pipelines.build_sft_evidence import (
     read_knowledge_questions,
     variant_of,
     with_key_passages,
+    without_paper,
 )
 from steel_slag_slm.pipelines.prepare_evidence import PreparedEvidence
 from steel_slag_slm.rag.search import SearchHit
+from steel_slag_slm.rag.slag_lookup import SlagEvidence, SlagLookup
 from steel_slag_slm.schemas import Chunk
 
 KEY = "Ageing was most effective in the first 45 days, after which the values flattened."
@@ -98,3 +101,16 @@ def test_questions_are_read_with_stable_ids(tmp_path) -> None:
 
     assert question.id == "W5-k0"
     assert question.key_passages == ("A.",)
+
+
+def test_paper_out_drops_the_papers_table_slags_too() -> None:
+    def slag(paper: str) -> SlagEvidence:
+        entry = SlagCatalogueEntry(paper, "MAT-0001", None, "EAF", {}, (), 95.0, True, (), None)
+        return SlagEvidence("S1", entry, None, {})
+
+    results = ToolResults(lookup=SlagLookup([slag("W1"), slag("W9")], [], []))
+
+    dropped = without_paper(results, "W1")
+
+    assert dropped is not None and dropped.lookup is not None
+    assert [(s.label, s.entry.source_id) for s in dropped.lookup.slags] == [("S1", "W9")]

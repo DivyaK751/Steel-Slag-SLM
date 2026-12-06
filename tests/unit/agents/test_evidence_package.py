@@ -64,3 +64,30 @@ def test_the_lowest_ranked_passages_are_dropped_to_fit():
 
 def test_nothing_found_is_said_plainly():
     assert NO_EVIDENCE in build_evidence("q", PLAN, FORM, ToolResults(), 9000)
+
+
+def _broad_lookup(papers: int) -> SlagLookup:
+    strength = "Compressive_Strength_28d_MPa"
+    slags = []
+    for n in range(1, papers + 1):
+        entry = SlagCatalogueEntry(
+            f"W{n}", "MAT-0001", None, "EAF", {"cao_pct": 38.0}, (), 95.0, True, (), None
+        )
+        row = SheetRow(CONCRETE, f"W{n}", "MAT-0001", None, None, {strength: f"{n}.5"}, {})
+        slags.append(SlagEvidence(f"S{n}", entry, None, {CONCRETE: [row]}))
+    return SlagLookup(slags, [], [])
+
+
+def test_a_broad_table_is_cut_to_leave_room_for_passages():
+    results = ToolResults(lookup=_broad_lookup(200), passages=[_hit(150, "Strength rose.")])
+
+    text = build_evidence("strength?", PLAN, FORM, results, 6000, max_table_chars=2000)
+
+    assert "[P1]" in text
+    assert "of the 200 slags that match the question" in text
+    assert text.index("[S1] W150") < text.index("[P1]")  # the passage's own paper comes first
+
+
+def test_without_a_table_cap_the_table_is_whole():
+    text = build_evidence("strength?", PLAN, FORM, ToolResults(lookup=_broad_lookup(200)), 6000)
+    assert "[S200]" in text

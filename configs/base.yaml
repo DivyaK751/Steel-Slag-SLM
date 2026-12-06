@@ -524,6 +524,10 @@ sft_evidence:
   # One question in five loses its own paper's passages, so the model learns to say what
   # the evidence does not cover instead of guessing
   paper_out_percent: 20
+  # A broad question can match hundreds of catalogue slags (180,000 characters of table),
+  # which pushed every passage out of question_routing.evidence_max_chars. Tables get at most
+  # this much, slags from the passages' papers first, and the passages the rest
+  max_table_chars: 5000
   # Questions in flight. Keep 1 on a Mac: two threads on Apple's GPU (mps) crash the reranker
   # ("A command encoder is already encoding"), and the reranker is the slow part anyway
   concurrency: 1

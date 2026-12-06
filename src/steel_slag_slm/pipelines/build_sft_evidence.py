@@ -4,8 +4,9 @@ Every question gets the evidence the chat would build for it (reader, router, to
 searched over training papers only. Then:
 - "key_in" (most questions): the passages that answer it must be in the evidence; when the
   search missed them, that paper's best-matching passages replace the lowest-ranked ones.
-- "paper_out" (paper_out_percent of them): every passage of the question's own paper is
-  removed, so the answer has to say what the evidence does not cover.
+- "paper_out" (paper_out_percent of them): every passage and table slag of the question's
+  own paper is removed, so the answer has to say what the evidence does not cover.
+Table values are kept to max_table_chars, as the fine-tuned model will get them.
 Whether the search itself found the key passages is kept too: it measures retrieval.
 """
 
@@ -26,6 +27,7 @@ from steel_slag_slm.agents.router import ToolResults
 from steel_slag_slm.config import QuestionRoutingSettings, SftEvidenceSettings
 from steel_slag_slm.pipelines.prepare_evidence import PreparedEvidence
 from steel_slag_slm.rag.search import SearchHit
+from steel_slag_slm.rag.slag_lookup import lookup_of
 
 logger = logging.getLogger(__name__)
 Variant = Literal["key_in", "paper_out"]
@@ -100,17 +102,17 @@ def variant_of(question_id: str, paper_out_percent: int) -> Variant:
 
 
 def without_paper(results: ToolResults, paper_id: str) -> ToolResults | None:
-    """The results with every passage of paper_id removed; None when its table rows are in
-    them too, since a slag's rows can't be removed without changing the whole table."""
-    slags = []
-    if results.similar is not None:
-        slags += [match.entry for match in results.similar.matches]
-    if results.lookup is not None:
-        slags += [slag.entry for slag in results.lookup.slags]
-    if any(entry.source_id == paper_id for entry in slags):
+    """The results with every passage and table slag of paper_id removed; None when one of
+    its slags is a similar-slag match, since the match list would change."""
+    if results.similar is not None and any(
+        match.entry.source_id == paper_id for match in results.similar.matches
+    ):
         return None
+    lookup = results.lookup
+    if lookup is not None and results.similar is None:
+        lookup = lookup_of([slag for slag in lookup.slags if slag.entry.source_id != paper_id])
     kept = [hit for hit in results.passages if hit.chunk.paper_id != paper_id]
-    return replace(results, passages=kept)
+    return replace(results, passages=kept, lookup=lookup)
 
 
 def with_key_passages(
@@ -146,6 +148,7 @@ def build_record(
     top_k: int,
     max_chars: int,
     paper_out_percent: int,
+    max_table_chars: int | None = None,
 ) -> dict[str, Any]:
     """The training input for one question: its evidence and how it was made."""
     record: dict[str, Any] = {
@@ -159,7 +162,14 @@ def build_record(
     }
     if prepared.plan.reply_only:  # the reader took it for small talk: no evidence to train on
         return record | {"status": "reply_only"}
-    found = not missing_passages(question.key_passages, prepared.evidence)
+
+    def package(results: ToolResults) -> str:
+        return build_evidence(
+            question.question, prepared.plan, prepared.form, results, max_chars, max_table_chars
+        )
+
+    searched = package(prepared.results)  # what the search alone gives, tables capped
+    found = not missing_passages(question.key_passages, searched)
     variant = variant_of(question.id, paper_out_percent)
     results, added = prepared.results, 0
     if variant == "paper_out":
@@ -170,14 +180,10 @@ def build_record(
             results = dropped
     if variant == "key_in" and not found:
         candidates = search_paper(question.question, question.paper_id, top_k)
-        missing = missing_passages(question.key_passages, prepared.evidence)
+        missing = missing_passages(question.key_passages, searched)
         results, added = with_key_passages(results, candidates, missing, top_k, question.id)
     changed = results is not prepared.results
-    evidence = (
-        build_evidence(question.question, prepared.plan, prepared.form, results, max_chars)
-        if changed
-        else prepared.evidence
-    )
+    evidence = package(results) if changed else searched
     return record | {
         "status": "ok",
         "variant": variant,
@@ -262,6 +268,7 @@ def run_sft_evidence(
                 routing.search_top_k,
                 routing.evidence_max_chars,
                 settings.paper_out_percent,
+                settings.max_table_chars,
             )
         except Exception:  # one failed question must not stop hours of work
             logger.exception("Evidence failed for %s; a rerun retries it", question.id)

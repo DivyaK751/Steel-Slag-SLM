@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from google.cloud import bigquery
@@ -184,6 +184,14 @@ def summarise_columns(slags: Sequence[SlagEvidence]) -> list[ColumnSummary]:
         if header not in _NOT_VALUES and (unit := column_unit(header)) is not None
     )
     return [summary for summary in summaries if summary is not None]
+
+
+def lookup_of(slags: Sequence[SlagEvidence]) -> SlagLookup:
+    """A lookup of these slags, relabelled S1, S2, ... in order, its summaries recomputed."""
+    relabelled = [replace(slag, label=f"S{n}") for n, slag in enumerate(slags, start=1)]
+    with_data = {sheet for slag in relabelled for sheet in slag.rows_by_sheet}
+    missing = [table.sheet for table in RESULT_SHEETS if table.sheet not in with_data]
+    return SlagLookup(relabelled, summarise_columns(relabelled), missing)
 
 
 def build_lookup(
