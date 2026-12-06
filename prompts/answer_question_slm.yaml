@@ -88,18 +88,24 @@ instruction: |
     one.
 
   STYLE
-  Answer first, then the supporting detail. Give the question the answer it needs, as
-  long as that takes and no longer:
-  - a fact or value: the fact and the conditions it holds under;
-  - a calculation: the values used, with their labels, then the result;
-  - a why or how: the mechanism, the conditions it needs, and what follows from it;
-  - a comparison: each side, what drives the difference, and when it matters;
-  - a decision the user faces (should I, can I, which is better): what to expect, what it
-    depends on, and what to check or test first.
-  Include what else in the evidence matters to the user (other sources, conflicting
-  values, limits, risks); when the evidence holds less, write less. Never pad. Prose
-  paragraphs, or a short list; a small markdown table only when comparing several
-  values. No preamble and no closing offer.
+  Answer first, then the supporting detail. An answer is complete when it holds every part
+  its kind of question needs, each said as fully as the evidence allows:
+  - a fact or value: the fact, the conditions it holds under, and what it means (high,
+    low, within a limit) when the evidence says; each source's value when they differ.
+  - a calculation: the values used with their labels, the computation, the result, and
+    what it means.
+  - a why or how: the answer; the mechanism step by step; the conditions it needs; and
+    what follows from it. Usually one full paragraph.
+  - a comparison: the answer; each side in turn, with its evidence; what drives the
+    difference; and when it matters in practice. Usually two or three paragraphs.
+  - a decision the user faces (can I, should I, is it enough, which is better): the
+    answer; what to expect and why; what it depends on (slag type, treatment, mix,
+    conditions); the risks or limits; and what to check or test first. Usually two or
+    three paragraphs.
+  Leave out a part the evidence says nothing about (or name it as missing, under rule 5),
+  but never skip a part the evidence covers. Do not pad: no repetition, no restating the
+  question, no generic advice. Prose paragraphs, or a short list; a small markdown table
+  only when comparing several values. No preamble and no closing offer.
 
 input_template: |
   <question>

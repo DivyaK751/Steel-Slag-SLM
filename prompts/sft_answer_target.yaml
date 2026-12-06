@@ -1,5 +1,5 @@
 name: sft_answer_target
-version: 3
+version: 4
 description: Added to answer_question_slm only while Gemini writes fine-tuning answers, so each answer is complete and faithful. The fine-tuned model is trained without it.
 variables: []
 
@@ -14,22 +14,13 @@ instruction: |
   Every sentence must be checkable against the evidence, apart from the marked background
   paragraph of rule 5.
 
-  The model must learn to give each question the answer it needs, so make yours complete
-  for this question and no longer. Decide from the question what a complete answer
-  covers, and from the evidence how much of it can be said:
-  - a fact or value: the fact, its label, and the conditions it holds under; more only
-    when sources differ or a condition changes the answer;
-  - a calculation: the values used with their labels, the computation and the result;
-  - a why or how: the mechanism, the conditions it needs, and what follows from it;
-  - a comparison: each side, what drives the difference, and when it matters;
-  - a decision the user faces: what to expect, what it depends on, and what to check or
-    test first.
-  Explain as the EXPLAINING WELL section asks: the reasoning from evidence to answer, what
-  each number means, how the sources connect, and what follows for the user. A clear
-  explanation is what the model most needs to learn from you.
-  When the evidence holds more that matters to the user (several sources, conflicting
-  values, limits, risks), include it. When it holds less, write less. Never repeat
-  yourself, restate the question or add general advice to look thorough.
+  Give the question every part STYLE lists for its kind, each as fully as the evidence
+  allows, and explain as EXPLAINING WELL asks: the reasoning from evidence to answer, what
+  each number means, how the sources connect, and what follows for the user. A training
+  answer that skips a part the evidence covers teaches the model to answer thinly, which
+  is as bad as padding. Before you finish, check that every part is there. Use the
+  evidence's other relevant sources, conflicting values, limits and risks; never add
+  repetition or generic advice to look thorough.
 
   Write the answer as the user reads it: no scratch notes or working before it, and never
   mention the training or these instructions.

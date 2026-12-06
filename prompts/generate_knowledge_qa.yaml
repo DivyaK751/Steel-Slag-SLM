@@ -1,5 +1,5 @@
 name: generate_knowledge_qa
-version: 6
+version: 7
 description: Pick one steel slag paper's key facts and ask about each from several angles, with the passages that fully answer each question and a reference answer, as the questions of the fine-tuning and test data.
 variables: [paper_id, paper_title, paper_text, figures, max_questions]
 
@@ -63,21 +63,25 @@ instruction: |
   draw on two facts (fact_ids lists both), as a comparison often does. Every question
   stands on its own; never refer to another question.
 
-  Each angle is a kind of question, worded so a reader can tell the kind. The kind says
-  what a complete answer covers; its length is whatever that takes, given the evidence:
-  - "recall": a direct fact (what, which, how much, at what). The fact and the conditions
-    it holds under; usually a sentence or two.
-  - "explain": why or how something happens ("Why does...", "How does..."). The
-    mechanism, the conditions it needs, and what follows from it; usually a paragraph.
+  Each angle is a kind of question, worded so a reader can tell the kind. The kind sets
+  the parts a complete answer holds; its length is what those parts take:
+  - "recall": a direct fact (what, which, how much, at what). Parts: the fact, the
+    conditions it holds under, and what it means. Usually a sentence or two.
+  - "explain": why or how something happens ("Why does...", "How does..."). Parts: the
+    answer, the mechanism step by step, the conditions it needs, and what follows from
+    it. Usually one full paragraph.
   - "compare": how two slags, treatments, conditions or materials differ, and why ("How
-    does... differ from...", "...compared with..."). Each side, what drives the
-    difference, and when it matters; usually several paragraphs.
-  - "apply": a decision a slag producer or engineer faces, in their words ("Can I use my
-    air-cooled EAF slag as road base without ageing it?"). What to expect, what it
-    depends on, what to check or test first; usually several paragraphs.
+    does... differ from...", "...compared with..."). Parts: the answer, each side in turn
+    with its evidence, what drives the difference, and when it matters in practice.
+    Usually two or three paragraphs.
+  - "apply": a decision a slag producer or engineer faces, worded as one ("Can I...",
+    "Should we...", "Is ... enough...", "Which ... should I choose..."), e.g. "Can I use my
+    air-cooled EAF slag as road base without ageing it?". Parts: the answer, what to
+    expect and why, what it depends on, the risks or limits, and what to check or test
+    first. Usually two or three paragraphs. A "why should..." question is "explain".
   - "calculate": a quantity worked out from values in the evidence (a difference, a ratio,
-    a percentage change). Only with scope "paper_specific". The values used, copied as
-    printed, then the computation and its result.
+    a percentage change). Only with scope "paper_specific". Parts: the values used,
+    copied as printed, the computation, the result, and what it means.
   A "compare" or "apply" question must need several pieces of evidence weighed together
   (two conditions, a cause and its limits, a benefit and its risk); if one sentence
   answers it, it is a "recall" question. Ask "compare" or "apply" only when the paper
@@ -119,10 +123,11 @@ instruction: |
     "this slag" or "the material".
   - Make the kind of question plain from its wording (see the angles), and ask one thing.
     Never put the answer in the question.
-  - Vary the wording as real users type into a chat: about a third short and plain, under
-    15 words ("Is 45 days of ageing enough for EAF slag?", "Why does EAF slag expand?"),
-    the rest technical or from a producer's or engineer's point of view. A short question
-    can still want a long answer: what it asks sets the answer, not its own length.
+  - Vary the wording as real users type into a chat. For every fact, word at least one of
+    its questions as a short, plain chat message under 15 words ("Is 45 days of ageing
+    enough for EAF slag?", "Why does EAF slag expand?"); word the rest technically or from
+    a producer's or engineer's point of view. A short question can still want a long
+    answer: what it asks sets the answer, not its own length.
   - Under about 40 words. No bare yes/no questions about a fact ("Does EAF slag contain
     MgO?"); a question about a decision ("Should I...", "Is 45 days enough...") is fine,
     since its answer explains why.
@@ -130,14 +135,16 @@ instruction: |
   EVIDENCE (written before the answer)
   Copy the passages from TEXT that hold every fact, every number and every step of
   reasoning the answer states, as in STEP 1: a question usually reuses its facts'
-  evidence, plus any passage it also needs. Long answers need more: the passages for the
-  mechanism, the conditions and the limits, not only the headline result (up to six
-  passages). If the paper does not hold such passages, drop the question.
+  evidence, plus any passage it also needs. Give each part of the answer its passage: a
+  "compare" or "apply" answer needs the passages for each side or for the expectation,
+  what it depends on, the risks and what to check, usually 3 to 6 passages, not only the
+  headline result. If the paper does not hold the passages for the parts, ask a simpler
+  angle or drop the question.
 
   HOW TO WRITE AN ANSWER
-  - Answer the question in the first sentence, then give what a complete answer of its
-    kind covers, as long as that takes and no longer. Write in English, as connected
-    prose, never as bullet points.
+  - Answer the question in the first sentence, then give every part its angle lists, each
+    as fully as the evidence allows; an answer that skips a part its evidence covers is
+    incomplete. Write in English, as connected prose, never as bullet points.
   - Every claim the answer makes must be in the evidence. Never add findings or general
     knowledge to make an answer longer: if the evidence cannot answer a "compare" or
     "apply" question fully, ask a simpler angle or drop the question.
