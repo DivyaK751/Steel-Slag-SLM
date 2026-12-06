@@ -8,6 +8,7 @@ can report why. The training example (step E) keeps only the answer prompt, the 
 the evidence and a kept answer.
 """
 
+import hashlib
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -111,6 +112,20 @@ def run_sft_answers(
         settings.concurrency,
         over_budget,
     )
+
+
+def select_records(
+    records: Sequence[dict[str, Any]], limit: int | None, always: Sequence[str] = ()
+) -> list[dict[str, Any]]:
+    """At most limit records: every one whose angle is in always, then the rest in a fixed
+    pseudo-random order (a hash of the ID), so the choice is the same on every run."""
+    if limit is None:
+        return list(records)
+
+    def order(record: dict[str, Any]) -> tuple[bool, str]:
+        return record["angle"] not in always, hashlib.sha256(record["id"].encode()).hexdigest()
+
+    return sorted(records, key=order)[:limit]
 
 
 def _median(values: Sequence[int]) -> int:

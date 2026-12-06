@@ -291,6 +291,10 @@ class SftAnswerSettings(BaseModel):
     judge_model: str
     judge_thinking_level: str | None = None
     max_attempts: int = Field(ge=1)  # the first answer plus rewrites
+    # Questions answered at most (None: all), chosen by select_records; angles listed in
+    # always_angles are all kept, since they are rare
+    max_answers: int | None = Field(default=None, gt=0)
+    always_angles: list[str] = Field(default_factory=list)
     concurrency: int = Field(ge=1)  # questions in flight
     max_run_usd: float = Field(gt=0)  # stops sending questions once the cost reaches it
     writer_prices: ModelPrices

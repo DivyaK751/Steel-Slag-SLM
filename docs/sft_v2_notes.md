@@ -247,3 +247,25 @@ a Japanese quote normalized to almost nothing and matched any evidence.
   - It drops `missing_part`, which never fired and needs the full evidence.
   - The writer moves to low thinking, with the judge as the safety net. The third pilot
     checks whether the kept rate holds.
+
+**Third step C pilot (2026-12-06).** 49 of 51 kept (21 after a rewrite), at $0.031 an
+answer.
+
+- Writer at low thinking: about 790 output tokens an answer. Quality held, because the
+  judge sent the unfaithful first answers back.
+- The judge's flags were real in the cases checked: invented mechanisms, units changed from
+  the source, high confidence on one paper. It is now two thirds of the cost (about 2,900
+  thinking tokens a call), but low thinking was proven unreliable.
+- Answers are faithful but still detailed: recall median 245 words, compare 392. Some
+  include detail the question doesn't need, such as the full experimental procedure.
+  Accepted for now: it is faithful, and shorter targets would need another pilot.
+- **Decision: answer 1,000 of the 1,766 questions** (`max_answers`), about $31, leaving
+  about $13 for steps D and F and small talk.
+  - Selection is a fixed hash order, keeping every calculate question.
+  - It covers all 104 papers; 21% of the chosen records are paper_out.
+  - key_in records are checked again with the fixed matcher, and 170 that don't hold their
+    key passages are left out (the Japanese ones and the unmatched quotes).
+- **Table questions are dropped for budget.** The knowledge evidence already holds table
+  rows, and the answers cite them with author and year, so the model still sees that
+  behaviour, just less of it.
+- Pilots so far: $5.44 of Gemini.

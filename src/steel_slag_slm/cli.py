@@ -106,6 +106,7 @@ from steel_slag_slm.pipelines.build_index import run_build_index
 from steel_slag_slm.pipelines.build_sft_answers import (
     answer_with_checks,
     run_sft_answers,
+    select_records,
     summarize_answers,
 )
 from steel_slag_slm.pipelines.build_sft_dataset import (
@@ -114,6 +115,7 @@ from steel_slag_slm.pipelines.build_sft_dataset import (
     run_build_sft_dataset,
 )
 from steel_slag_slm.pipelines.build_sft_evidence import (
+    missing_passages,
     read_knowledge_questions,
     run_sft_evidence,
     summarize,
@@ -922,13 +924,31 @@ def build_sft_answers() -> None:
     parser.add_argument(
         "--max-gemini-usd", type=float, default=None, help="default: sft_answers.max_run_usd"
     )
+    parser.add_argument(
+        "--max-answers", type=int, default=None, help="default: sft_answers.max_answers"
+    )
     args = parser.parse_args()
 
     settings = load_sft_answer_settings()
     overrides = {"concurrency": args.concurrency, "max_run_usd": args.max_gemini_usd}
     settings = settings.model_copy(update={k: v for k, v in overrides.items() if v is not None})
-    # Questions the reader took for small talk have no evidence to answer from
-    evidence = [r for r in read_records(settings.evidence_dir) if r["status"] == "ok"]
+    # Questions the reader took for small talk have no evidence to answer from, and key_in
+    # records must really hold their key passages (checked again: Japanese quotes once
+    # matched anything)
+    key_passages = {
+        q.id: q.key_passages
+        for q in read_knowledge_questions(load_sft_evidence_settings().questions_dir)
+    }
+    evidence = [
+        r
+        for r in read_records(settings.evidence_dir)
+        if r["status"] == "ok"
+        and (r["variant"] != "key_in" or not missing_passages(key_passages[r["id"]], r["evidence"]))
+    ]
+    if not args.paper_ids:
+        evidence = select_records(
+            evidence, args.max_answers or settings.max_answers, settings.always_angles
+        )
     papers = sorted({r["paper_id"] for r in evidence})
     if args.paper_ids:
         papers = [paper for paper in papers if paper in set(args.paper_ids)]

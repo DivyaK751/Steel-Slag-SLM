@@ -569,6 +569,10 @@ sft_answers:
   # An answer with problems is rewritten once with them listed; dropping it instead would
   # lose mostly the hard questions
   max_attempts: 2
+  # About $0.031 an answer in the third pilot, two thirds of it the judge: all 1,766 would
+  # cost about $55 of a $50 budget. 1,000 cost about $31; calculate questions (6%) are all kept
+  max_answers: 1000
+  always_angles: [calculate]
   concurrency: 8
   max_run_usd: 2
   # A rewrite or second judging repeats the prompt's start, which Vertex bills at 10% from

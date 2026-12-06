@@ -6,6 +6,7 @@ from steel_slag_slm.pipelines.build_sft_answers import (
     Attempt,
     answer_record,
     answer_with_checks,
+    select_records,
     summarize_answers,
 )
 
@@ -97,3 +98,14 @@ def test_records_report_kept_and_dropped_answers() -> None:
 
 def test_the_judge_prompt_takes_the_unbacked_numbers() -> None:
     assert PROMPTS.judge.variables == ("question", "evidence", "answer", "unbacked_numbers")
+
+
+def test_a_capped_selection_keeps_rare_angles_and_is_stable() -> None:
+    records = [{"id": f"W{i}-k0", "angle": "calculate" if i < 2 else "recall"} for i in range(10)]
+
+    chosen = select_records(records, 4, always=["calculate"])
+
+    assert len(chosen) == 4
+    assert {r["id"] for r in chosen} >= {"W0-k0", "W1-k0"}
+    assert chosen == select_records(list(reversed(records)), 4, always=["calculate"])
+    assert select_records(records, None) == records
