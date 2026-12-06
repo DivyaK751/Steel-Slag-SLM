@@ -269,3 +269,17 @@ answer.
   rows, and the answers cite them with author and year, so the model still sees that
   behaviour, just less of it.
 - Pilots so far: $5.44 of Gemini.
+
+**First $5 of the full step C run (2026-12-06).** 232 answers written, across all 104 papers;
+218 kept. $0.022 an answer, but 95 of the 232 were calculate questions, which are shorter, so
+the rest will cost a little more.
+
+- **Numbers:** each number in a cited sentence was checked against the sources that
+  sentence cites. Outside calculations, about 28 of 1,224 sentences were flagged. Almost all
+  were checker artifacts: "1 373 K" (a thin space), "eight days", list numbering. Two were
+  real slips, a value cited to a neighbouring label. That's under 1%.
+- **Calculations** checked by hand were right, e.g. (0.290 - 0.187) / 0.290 = 35.5%. When the
+  evidence lacked a question's values, the answer said so first and then computed from the
+  values the question gave.
+- **Format:** no LaTeX left, headings in 2 of 220 answers. 30 answers have a background
+  paragraph.
