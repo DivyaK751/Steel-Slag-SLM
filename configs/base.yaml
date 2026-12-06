@@ -526,6 +526,15 @@ sft_evidence:
   paper_out_percent: 20
   # Reader calls go over the network while the reranker runs; more than a few only queue
   concurrency: 4
+  # The chat's reader (llm_gateway.reader_model) called on Vertex instead of the gateway, so
+  # the run bills GOOGLE_CLOUD_PROJECT; reading a question into a form needs little thought
+  reader_model: gemini-3.8-flash
+  reader_thinking_level: low
+  # About $0.003 per question; a rerun continues where a capped run stopped
+  max_run_usd: 8
+  prices:
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
 
 sft_dataset:
   qa_dir: data/interim/paper_qa

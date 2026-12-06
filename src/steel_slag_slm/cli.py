@@ -93,9 +93,11 @@ from steel_slag_slm.evaluation.extraction_report import (
 from steel_slag_slm.evaluation.figure_checks import total_checks
 from steel_slag_slm.evaluation.value_metrics import count_values
 from steel_slag_slm.exceptions import PapersNotFoundError, PromotionError
+from steel_slag_slm.llm.costs import estimate_cost_usd
 from steel_slag_slm.llm.gateway import GatewayClient
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
-from steel_slag_slm.pipelines.assistant_setup import build_assistant
+from steel_slag_slm.llm.vertex_json import VertexJsonModel
+from steel_slag_slm.pipelines.assistant_setup import build_assistant, build_retrieval
 from steel_slag_slm.pipelines.background_figure_reader import BackgroundFigureReader
 from steel_slag_slm.pipelines.build_index import run_build_index
 from steel_slag_slm.pipelines.build_sft_dataset import (
@@ -136,6 +138,7 @@ from steel_slag_slm.pipelines.generate_paper_qa import format_paper_qa_summary, 
 from steel_slag_slm.pipelines.judge_extraction import adjudicate_run, judge_run
 from steel_slag_slm.pipelines.paper_selection import select_papers
 from steel_slag_slm.pipelines.parse_pdfs import format_parse_summary, run_pdf_parsing
+from steel_slag_slm.pipelines.prepare_evidence import PreparedEvidence, prepare_evidence
 from steel_slag_slm.pipelines.promote_extraction import run_promotion
 from steel_slag_slm.pipelines.read_figures import (
     list_paper_dirs,
@@ -833,16 +836,16 @@ def build_sft_evidence() -> None:
     parser.add_argument(
         "--max-papers", type=int, default=None, help="only the first N papers, in ID order"
     )
-    parser.add_argument(
-        "--reader-model", default=None, help="gateway model; default: llm_gateway.reader_model"
-    )
     parser.add_argument("--concurrency", type=int, default=None, help="questions in flight")
+    parser.add_argument(
+        "--max-gemini-usd", type=float, default=None, help="default: sft_evidence.max_run_usd"
+    )
     parser.add_argument("--parsed-folder", default=None, help="default: the configured one")
     args = parser.parse_args()
 
     settings = load_sft_evidence_settings()
-    if args.concurrency is not None:
-        settings = settings.model_copy(update={"concurrency": args.concurrency})
+    overrides = {"concurrency": args.concurrency, "max_run_usd": args.max_gemini_usd}
+    settings = settings.model_copy(update={k: v for k, v in overrides.items() if v is not None})
     in_train = _in_split("train")
     questions = read_knowledge_questions(settings.questions_dir)
     questions = [q for q in questions if in_train(q.paper_id)]
@@ -854,14 +857,34 @@ def build_sft_evidence() -> None:
     todo = [q for q in questions if q.paper_id in set(papers) and q.id not in done]
     print(f"{len(papers)} training papers: {len(todo)} questions to do, {len(done)} already done")
     if todo:
-        # Slow: loads the search index and the reranker, then connects to BigQuery and the gateway
-        assistant = build_assistant(args.parsed_folder, args.reader_model, keep_paper=in_train)
-        if assistant.search_paper is None:
-            raise RuntimeError("build_assistant gave no search_paper")
+        # Slow: loads the search index and the reranker, and connects to Drive and BigQuery
+        retrieval = build_retrieval(args.parsed_folder, keep_paper=in_train)
+        reader = VertexJsonModel(settings.reader_model, settings.reader_thinking_level)
+
+        def prepare(question: str) -> PreparedEvidence:
+            return prepare_evidence(
+                question,
+                reader,
+                retrieval.read_prompt,
+                retrieval.columns,
+                retrieval.tools,
+                retrieval.routing,
+                examples=retrieval.examples,
+            )
+
+        def cost() -> float:
+            return estimate_cost_usd(reader.usage, settings.prices)
+
         outcomes = run_sft_evidence(
-            todo, assistant.prepare, assistant.search_paper, assistant.routing, settings
+            todo,
+            prepare,
+            lambda query, paper, top_k: retrieval.retriever.search(query, top_k, paper),
+            retrieval.routing,
+            settings,
+            over_budget=lambda: cost() >= settings.max_run_usd,
         )
         print("This run:", ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
+        print(f"Reader cost: ${cost():.2f} (cap ${settings.max_run_usd:.2f})")
     records = [r for r in read_records(settings.output_dir) if r["paper_id"] in set(papers)]
     print("\n".join(summarize(records)))
     print(f"Records: {settings.output_dir}")

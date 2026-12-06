@@ -262,6 +262,10 @@ class SftEvidenceSettings(BaseModel):
     # Questions whose own paper is removed from the evidence, to teach "not covered" answers
     paper_out_percent: int = Field(ge=0, le=100)
     concurrency: int = Field(ge=1)  # questions in flight: reader calls wait on the network
+    reader_model: str  # Gemini on Vertex, billed to GOOGLE_CLOUD_PROJECT (no gateway needed)
+    reader_thinking_level: str | None = None
+    max_run_usd: float = Field(gt=0)  # stops sending questions once the reader cost reaches it
+    prices: ModelPrices
 
 
 class SftDatasetSettings(BaseModel):

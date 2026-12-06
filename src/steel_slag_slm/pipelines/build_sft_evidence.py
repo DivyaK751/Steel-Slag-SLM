@@ -236,17 +236,22 @@ def run_sft_evidence(
     search_paper: Callable[[str, str, int], list[SearchHit]],
     routing: QuestionRoutingSettings,
     settings: SftEvidenceSettings,
+    over_budget: Callable[[], bool] = lambda: False,
 ) -> Counter[str]:
     """Build and append each question's record to <output_dir>/<paper_id>.jsonl.
 
-    A question that fails (gateway or search error) is logged and left out, so the next run
-    retries it. Returns how many records ended in each status.
+    A question that fails (model or search error), or comes up once over_budget() is true, is
+    left out, so the next run does it. Returns how many questions ended in each status.
     """
     settings.output_dir.mkdir(parents=True, exist_ok=True)
     lock = threading.Lock()
     outcomes: Counter[str] = Counter()
 
     def build_one(question: TrainingQuestion) -> None:
+        if over_budget():
+            with lock:
+                outcomes["over_budget"] += 1
+            return
         try:
             record = build_record(
                 question,
@@ -261,7 +266,7 @@ def run_sft_evidence(
             record = {"status": "failed"}
         with lock:
             outcomes[record["status"]] += 1
-            if record["status"] != "failed":
+            if record["status"] != "failed":  # failed ones are retried by the next run
                 path = settings.output_dir / f"{question.paper_id}.jsonl"
                 with path.open("a", encoding="utf-8") as file:
                     file.write(json.dumps(record, ensure_ascii=False) + "\n")
