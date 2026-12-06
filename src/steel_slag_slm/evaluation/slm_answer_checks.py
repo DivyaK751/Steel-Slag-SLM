@@ -7,6 +7,7 @@ are listed for it, since a calculation or comparison may rightly produce new one
 """
 
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from steel_slag_slm.agents.answer_writer import cited_labels, defined_labels
@@ -21,6 +22,9 @@ _CONFIDENCE = re.compile(r"^\**Confidence:?\**\s*(high|medium|low)\s*[-–—:]+
 _SLAG_PAPER = re.compile(r"^\[(S\d+)\] (W\d+)\b", re.M)
 _PASSAGE_PAPER = re.compile(r"^\[(P\d+)\] .*\((W\d+), \w+\)\s*$", re.M)
 _MIN_WORDS = 10
+_PASSAGES_HEADING = "\n## Paper passages\n"
+_PASSAGE_START = re.compile(r"\n(?=\[P\d+\] )")
+_ALWAYS_KEPT = ("# Question", "## Keep in mind")
 _ANY_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 
@@ -82,6 +86,43 @@ def _unequal_numbers(answer: str, evidence: str) -> list[str]:
     """Numbers in the answer whose value isn't in the evidence: "0.40" matches "0.4" and "0,4"."""
     values = {float(n.replace(",", ".")) for n in _ANY_NUMBER.findall(evidence)}
     return sorted(n for n in unbacked_numbers(answer, evidence) if float(n) not in values)
+
+
+def _cited_tables(text: str, wanted: set[str]) -> list[str]:
+    """The question, its notes, and the table lines (with their indented details) that name a
+    wanted label, under their section headings."""
+    sections: list[list[str]] = []
+    keeping = False  # whether the last unindented line was kept
+    for line in text.split("\n"):
+        if line.startswith("#") or not sections:
+            sections.append([line])
+        elif sections[-1][0].startswith(_ALWAYS_KEPT):
+            sections[-1].append(line)
+        elif line.startswith("  "):  # Phases, Notes: part of the line above
+            if keeping:
+                sections[-1].append(line)
+            continue
+        elif wanted & set(_LABEL.findall(line)):
+            sections[-1].append(line)
+        keeping = bool(sections[-1]) and sections[-1][-1] == line and not line.startswith("#")
+    kept = [lines for lines in sections if lines[0].startswith(_ALWAYS_KEPT) or any(lines[1:])]
+    return ["\n".join(section).strip() for section in kept]
+
+
+def cited_evidence(evidence: str, labels: Iterable[str]) -> str:
+    """The evidence cut to what an answer cites: the question and its notes, the cited
+    slags' lines and the cited passages, so a judge reads only what it must check."""
+    wanted = set(labels)
+    tables, _, passages = evidence.partition(_PASSAGES_HEADING)
+    parts = _cited_tables(tables, wanted)
+    cited = [
+        block.strip()
+        for block in _PASSAGE_START.split(passages)
+        if (label := re.match(r"\[(P\d+)\] ", block.strip())) and label[1] in wanted
+    ]
+    if cited:
+        parts.append("## Paper passages\n\n" + "\n\n".join(cited))
+    return "\n\n".join(parts)
 
 
 def check_answer(answer: str, evidence: str) -> AnswerChecks:

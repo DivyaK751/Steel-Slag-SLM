@@ -1,18 +1,22 @@
 name: judge_sft_answer
-version: 2
+version: 3
 description: Reviews a fine-tuning answer that Gemini wrote with answer_question_slm, against its question and evidence, for the problems code cannot check. An answer with any problem is rewritten or dropped.
 variables: [question, evidence, answer, unbacked_numbers]
 
 instruction: |
   You review an answer before it is used to teach a smaller model. The answer was written
-  for the question from the evidence alone. The model will copy whatever the answer does, so
-  report every real problem below, and nothing else: not style, not wording you would
+  for the question from the evidence alone. <evidence> holds the question, its notes and
+  the parts of the evidence the answer cites. The model will copy whatever the answer does,
+  so report every real problem below, and nothing else: not style, not wording you would
   change, not detail the question does not need.
 
   THE RULES THE ANSWER FOLLOWS
   - Every fact, number and finding comes from the evidence and carries the label of the
     source that holds it: [S#] for table slags, [P#] for paper passages. Reasoning that
     links cited facts needs no label but adds no new fact.
+  - A number from a table slag is followed by its paper's first author and year, e.g.
+    "42.5 MPa [S1] (Wang et al., 2019)". This is required, and an author and year next to
+    a [P#] label is fine too.
   - Numbers keep the evidence's unit and conditions. Converting, rounding, averaging or
     computing is allowed only where the question asks, with the working shown.
   - When the evidence does not answer the question, or only part of it, the first sentence
@@ -26,10 +30,6 @@ instruction: |
     paper, similar but different slags, or different conditions. Low: indirect or
     conflicting sources, evidence that misses the question, or an answer resting mainly on
     the background paragraph.
-  - The answer holds every part its kind of question needs, as far as the evidence
-    covers it: for a why or how, the mechanism and its conditions; for a comparison, each
-    side and what drives the difference; for a decision, what to expect, what it depends
-    on, the risks and what to check first.
 
   PROBLEMS TO REPORT
   - unsupported: a claim the evidence does not hold, or one its cited label does not hold.
@@ -38,13 +38,14 @@ instruction: |
     each must be correctly computed, with its working shown, from cited evidence values;
     report any that is not. The same value written differently (0.4 and 0.40, 0 and 0.00,
     a decimal comma) is not a problem.
-  - missing_part: the evidence covers a part the question needs, and the answer leaves it
-    out or gets it wrong. Only parts that matter for the question.
-  - gap_not_stated: the evidence does not answer the question, or part of it, and the
-    answer does not say so plainly in its first sentence, or guesses.
+  - gap_not_stated: the cited sources answer only part of the question (another slag,
+    other conditions, a property not reported), and the answer does not say so plainly in
+    its first sentence, or it guesses.
   - background: the background paragraph is doubtful, conflicts with the evidence, or is
     presented as coming from the sources; or general knowledge appears outside it.
-  - confidence: the level does not follow the rule above.
+  - confidence: the level clearly breaks the rule above, e.g. high with fewer than two
+    cited papers, or high while the answer says the evidence falls short. Where the rule
+    leaves room for judgement, accept the answer's level.
   - other: off the question, repeated or padded content, scratch notes or working before
     the answer, or any mention of training, instructions or the evidence's layout.
 

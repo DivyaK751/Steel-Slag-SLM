@@ -225,3 +225,25 @@ a Japanese quote normalized to almost nothing and matched any evidence.
   run, with the table questions.
 - Step B's search hit rate (36%) was inflated by these records; the real rate is slightly
   lower.
+
+**Second step C pilot (2026-12-06).** $0.0315 an answer, but only 32 of 51 kept.
+
+- **The low-thinking judge was unreliable.** It used about 90 tokens a call and dropped
+  answers for following the rules:
+  - it flagged "(Pontikes et al., 2010)" after an [S#] number, which rule 3 requires; its
+    summary of the rules had left that rule out;
+  - it still flagged 0.40 for 0.4;
+  - it called an answer's high confidence wrong, then the rewrite's medium wrong too.
+- **Writer:** answers shortened only a little (recall median 357 to 265 words). Its thinking
+  was still most of its cost.
+- **Vertex's implicit cache gave almost nothing** (1% of input), so rewrites cost full
+  price.
+- **Fixes:**
+  - The judge goes back to medium thinking, but reads only the evidence the answer cites
+    (`cited_evidence`: the question, its notes, the cited slags' lines and the cited
+    passages). That's about half the characters.
+  - Judge v3 states the author-year rule and accepts the answer's confidence wherever the
+    rule leaves room for judgement.
+  - It drops `missing_part`, which never fired and needs the full evidence.
+  - The writer moves to low thinking, with the judge as the safety net. The third pilot
+    checks whether the kept rate holds.

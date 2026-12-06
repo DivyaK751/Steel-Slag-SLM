@@ -1,5 +1,6 @@
 from steel_slag_slm.evaluation.slm_answer_checks import (
     check_answer,
+    cited_evidence,
     label_papers,
     split_background,
     tidy_answer,
@@ -82,3 +83,12 @@ def test_a_number_written_differently_but_equal_is_backed() -> None:
     answer = "Free lime was 0.960% [S1] and 0.00% chloride [P1].\nConfidence: medium - two papers"
 
     assert check_answer(answer, EVIDENCE).unbacked_numbers == []
+
+
+def test_the_judge_reads_only_the_cited_evidence() -> None:
+    evidence = EVIDENCE + "\n[P2] Other study, RESULTS (W333, text)\nUnrelated findings.\n"
+
+    cut = cited_evidence(evidence, ["P2"])
+
+    assert "[P2] Other study" in cut and "How much free lime" in cut
+    assert "[P1]" not in cut and "[S1]" not in cut and "## 7 Durability" not in cut

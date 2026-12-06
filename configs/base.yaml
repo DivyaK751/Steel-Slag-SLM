@@ -555,16 +555,17 @@ sft_answers:
   target_prompt_name: sft_answer_target
   revision_prompt_name: sft_answer_revision
   judge_prompt_name: judge_sft_answer
-  # Medium, not high: thinking tokens are most of the cost, and step C must fit a $50 Gemini
-  # budget with steps D and F (docs/sft_v2_notes.md). Pro ($2 / $12) costs about three times
-  # as much as Flash
+  # Low: thinking tokens were most of the writer's cost at medium, and step C must fit a $50
+  # Gemini budget with steps D and F; the judge catches what the writer gets wrong
+  # (docs/sft_v2_notes.md). Pro ($2 / $12) costs about three times as much as Flash
   writer_model: gemini-3.8-flash
-  writer_thinking_level: medium
+  writer_thinking_level: low
   temperature: 0.2  # as the chat's answer model
-  # Low: in the pilot, medium thinking made the judge cost as much as the writer (about
-  # 2,500 thinking tokens a call) while it mostly checks quotes against the evidence
+  # Medium: at low the judge barely thought (about 90 tokens) and contradicted itself between
+  # an answer and its rewrite. It reads only the evidence the answer cites, which keeps
+  # medium affordable
   judge_model: gemini-3.8-flash
-  judge_thinking_level: low
+  judge_thinking_level: medium
   # An answer with problems is rewritten once with them listed; dropping it instead would
   # lose mostly the hard questions
   max_attempts: 2

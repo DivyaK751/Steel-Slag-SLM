@@ -13,6 +13,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+from steel_slag_slm.agents.answer_writer import cited_labels
 from steel_slag_slm.agents.training_answer import (
     AnswerPrompts,
     TextWriter,
@@ -20,7 +21,7 @@ from steel_slag_slm.agents.training_answer import (
     write_answer_text,
 )
 from steel_slag_slm.config import SftAnswerSettings
-from steel_slag_slm.evaluation.slm_answer_checks import check_answer, tidy_answer
+from steel_slag_slm.evaluation.slm_answer_checks import check_answer, cited_evidence, tidy_answer
 from steel_slag_slm.llm.gateway import JsonModel
 from steel_slag_slm.pipelines.jsonl_records import write_records
 
@@ -49,6 +50,7 @@ def answer_with_checks(
     """Every attempt at the answer, in order; the last one is kept if it has no problems.
 
     The judge reviews only answers that pass the code checks: those problems are certain.
+    It reads only the evidence the answer cites, which halves its cost.
     """
     attempts: list[Attempt] = []
     while len(attempts) < max_attempts:
@@ -58,7 +60,12 @@ def answer_with_checks(
         )
         checks = check_answer(answer, evidence)
         problems = checks.problems or judge_answer(
-            question, evidence, answer, checks.unbacked_numbers, judge, prompts.judge
+            question,
+            cited_evidence(evidence, cited_labels(answer)),
+            answer,
+            checks.unbacked_numbers,
+            judge,
+            prompts.judge,
         )
         attempts.append(Attempt(answer, problems, checks.confidence, checks.unbacked_numbers))
         if not problems:

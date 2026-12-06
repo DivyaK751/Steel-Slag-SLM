@@ -11,7 +11,6 @@ from steel_slag_slm.llm.prompts import PromptTemplate
 _PROBLEM_KINDS = [
     "unsupported",
     "wrong_value",
-    "missing_part",
     "gap_not_stated",
     "background",
     "confidence",
