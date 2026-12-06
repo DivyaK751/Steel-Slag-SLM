@@ -131,3 +131,48 @@ papers.
   - Compare and apply stay at about 25%, because they need several passages, often from
     different sections.
 - **Full run:** 1,735 questions left, about $10 of reader cost and about 4 hours on the L4.
+
+**Full run (2026-12-06).** All 1,786 questions, $9.74 of reader cost (cap $11), about 4 hours
+on the L4.
+
+- **Evidence:** 1,766 questions have it. 20 were read as needing no search ("reply_only").
+- **key_in:** key passages are in the evidence for 1,320 of 1,416 records (93%). 906 needed
+  a passage added or moved up. 83 quotes (6%) aren't in the paper's text, which matches
+  step A's rate of paraphrased quotes.
+- **paper_out:** 350 records. 10 count as holding a key passage although their own paper
+  was removed; to check (a duplicate paper in the corpus, or a table quote whose numbers
+  happen to appear in other slags' rows).
+- **Search alone** found every key passage for 36% of questions (recall 43%, calculate 40%,
+  explain 37%, compare 34%, apply 24%).
+- **Evidence length:** median 13,984 characters. It's lower than the 3-paper test's 19,448,
+  because most papers have smaller tables.
+
+## Step C: answers (2026-12-06)
+
+`build-sft-answers` writes the training answer for each step B record.
+
+- **Writer:** gemini-3.8-flash with high thinking, temperature 0.2. Its system message is
+  `answer_question_slm` plus `sft_answer_target`; the training example keeps only
+  `answer_question_slm`. Pro would cost about three times as much.
+- **Code checks** (`evaluation/slm_answer_checks.py`, reusable on the fine-tuned model's
+  own answers in steps D and F):
+  - every cited label is in the evidence;
+  - the last line is "Confidence: <level> - <reason>";
+  - high confidence cites at least two papers;
+  - the background paragraph holds no numbers or labels;
+  - at least 10 words.
+  Label brackets are tidied first ("[S1 EXP-4 / Mix 20%]" becomes "[S1]"), as are dashes
+  in the confidence line, so a format slip doesn't cost an answer.
+- **Numbers not in the evidence aren't dropped by code.** A calculation or comparison
+  rightly makes new ones. They are listed for the judge, which must confirm each is
+  correctly computed from cited values.
+- **Judge** (`judge_sft_answer`, Flash, medium thinking) reports only real problems:
+  unsupported claims, wrong values, skipped parts the evidence covers, gaps not stated,
+  background problems, wrong confidence. Flash judging Flash may favour its own wording; it
+  is checking facts against the evidence, which limits that, and a Pro judge would double
+  step C's cost.
+- **One rewrite with the problems listed**, then drop. Dropping at once would lose mostly
+  the hard questions (compare, apply, calculate), which are the most valuable to train on.
+  Dropped answers are kept in the records with their reasons.
+- **reply_only records are skipped.** These are knowledge questions the reader mistook for
+  small talk, so a one-line reply would be a wrong target. Small talk gets its own examples.
