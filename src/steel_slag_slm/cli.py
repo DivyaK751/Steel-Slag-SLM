@@ -52,6 +52,7 @@ from steel_slag_slm.config import (
     load_settings,
     load_sft_comparison_settings,
     load_sft_dataset_settings,
+    load_sft_evidence_settings,
     load_sft_training_settings,
     load_slag_catalogue_settings,
     load_slag_reference,
@@ -101,6 +102,13 @@ from steel_slag_slm.pipelines.build_sft_dataset import (
     format_sft_dataset_summary,
     paper_split,
     run_build_sft_dataset,
+)
+from steel_slag_slm.pipelines.build_sft_evidence import (
+    done_ids,
+    read_knowledge_questions,
+    read_records,
+    run_sft_evidence,
+    summarize,
 )
 from steel_slag_slm.pipelines.build_slag_catalogue import run_catalogue_build
 from steel_slag_slm.pipelines.compare_extraction import compare_runs
@@ -815,6 +823,48 @@ def _in_split(split: str) -> Callable[[str], bool]:
     return lambda paper_id: (
         paper_split(paper_id, dataset.val_percent, dataset.test_percent) == split
     )
+
+
+def build_sft_evidence() -> None:
+    """Step B of the v2 fine-tuning data: each training question through the chat's retrieval."""
+    _setup_logging()
+    parser = argparse.ArgumentParser(description=build_sft_evidence.__doc__)
+    parser.add_argument("--paper-ids", nargs="+", default=None, help="only these papers")
+    parser.add_argument(
+        "--max-papers", type=int, default=None, help="only the first N papers, in ID order"
+    )
+    parser.add_argument(
+        "--reader-model", default=None, help="gateway model; default: llm_gateway.reader_model"
+    )
+    parser.add_argument("--concurrency", type=int, default=None, help="questions in flight")
+    parser.add_argument("--parsed-folder", default=None, help="default: the configured one")
+    args = parser.parse_args()
+
+    settings = load_sft_evidence_settings()
+    if args.concurrency is not None:
+        settings = settings.model_copy(update={"concurrency": args.concurrency})
+    in_train = _in_split("train")
+    questions = read_knowledge_questions(settings.questions_dir)
+    questions = [q for q in questions if in_train(q.paper_id)]
+    papers = sorted({q.paper_id for q in questions})
+    if args.paper_ids:
+        papers = [paper for paper in papers if paper in set(args.paper_ids)]
+    papers = papers[: args.max_papers]
+    done = done_ids(settings.output_dir) if settings.output_dir.exists() else set()
+    todo = [q for q in questions if q.paper_id in set(papers) and q.id not in done]
+    print(f"{len(papers)} training papers: {len(todo)} questions to do, {len(done)} already done")
+    if todo:
+        # Slow: loads the search index and the reranker, then connects to BigQuery and the gateway
+        assistant = build_assistant(args.parsed_folder, args.reader_model, keep_paper=in_train)
+        if assistant.search_paper is None:
+            raise RuntimeError("build_assistant gave no search_paper")
+        outcomes = run_sft_evidence(
+            todo, assistant.prepare, assistant.search_paper, assistant.routing, settings
+        )
+        print("This run:", ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
+    records = [r for r in read_records(settings.output_dir) if r["paper_id"] in set(papers)]
+    print("\n".join(summarize(records)))
+    print(f"Records: {settings.output_dir}")
 
 
 def _parse_shard(parser: argparse.ArgumentParser, text: str) -> tuple[int, int]:
