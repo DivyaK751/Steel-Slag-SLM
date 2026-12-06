@@ -965,6 +965,12 @@ def build_sft_answers() -> None:
             f"Gemini cost: ${cost():.2f} (cap ${settings.max_run_usd:.2f}), "
             f"${cost() / max(answered, 1):.4f} per answer"
         )
+        for name, model in (("writer", writer), ("judge", judge)):
+            usage = model.usage  # output includes thinking
+            print(
+                f"  {name}: {usage.input_tokens / max(answered, 1):,.0f} input and "
+                f"{usage.output_tokens / max(answered, 1):,.0f} output tokens per answer"
+            )
     records = [r for r in read_records(settings.output_dir) if r["paper_id"] in set(papers)]
     print("\n".join(summarize_answers(records)))
     print(f"Records: {settings.output_dir}")
