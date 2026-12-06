@@ -57,6 +57,8 @@ class DriveConnectionSettings(BaseModel):
     service_account_file: Path | None = None
     oauth_client_file: Path | None = None
     oauth_token_file: Path = DEFAULT_GOOGLE_TOKEN_PATH
+    # Opt-in: a laptop's gcloud login would otherwise be picked up without the Drive scope
+    use_default_credentials: bool = False
 
 
 class RegistrySettings(BaseModel):
@@ -526,6 +528,10 @@ def _require_env(name: str) -> str:
     return value
 
 
+def _flag_env(name: str) -> bool:
+    return os.environ.get(name, "").strip().upper() == "TRUE"
+
+
 def _optional_path_env(name: str) -> Path | None:
     value = os.environ.get(name, "").strip()
     if not value:
@@ -696,6 +702,7 @@ def load_drive_connection_settings() -> DriveConnectionSettings:
         oauth_token_file=Path(
             os.environ.get("GOOGLE_OAUTH_TOKEN_FILE", "").strip() or DEFAULT_GOOGLE_TOKEN_PATH
         ).expanduser(),
+        use_default_credentials=_flag_env("GOOGLE_USE_DEFAULT_CREDENTIALS"),
     )
 
 

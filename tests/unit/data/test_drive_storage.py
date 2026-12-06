@@ -3,6 +3,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from steel_slag_slm.data import drive_storage
 from steel_slag_slm.data.drive_storage import (
     build_drive_service,
     build_file_name,
@@ -39,6 +40,22 @@ def test_file_name_round_trips_to_its_id() -> None:
 def test_build_drive_service_requires_a_sign_in_method(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="No Google sign-in configured"):
         build_drive_service(None, None, tmp_path / "token.json")
+
+
+def test_build_drive_service_uses_the_hosts_identity_when_asked(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    requested_scopes = []
+
+    def fake_default(scopes: list[str]) -> tuple[MagicMock, str]:
+        requested_scopes.append(scopes)
+        return MagicMock(), "project"
+
+    monkeypatch.setattr(drive_storage.google.auth, "default", fake_default)
+    monkeypatch.setattr(drive_storage, "build", lambda *args, **kwargs: "drive-client")
+    service = build_drive_service(None, None, tmp_path / "token.json", True)
+    assert service == "drive-client"
+    assert requested_scopes == [drive_storage.DRIVE_SCOPES]
 
 
 def test_has_paper_ignores_longer_ids_with_the_same_prefix() -> None:
