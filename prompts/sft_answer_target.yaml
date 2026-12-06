@@ -1,0 +1,35 @@
+name: sft_answer_target
+version: 1
+description: Added to answer_question_slm only while Gemini writes fine-tuning answers, to set each answer's length. The fine-tuned model is trained without it.
+variables: [answer_length]
+
+# Appended to answer_question_slm's instruction (system) and input (user). The training
+# example keeps answer_question_slm alone, so the model learns the length from the question.
+instruction: |
+  WRITING A TRAINING ANSWER
+  Your answer becomes the target that a smaller model learns to write from the same
+  question and evidence. It will not see the ANSWER LENGTH given below, so the length must
+  follow from what the question asks. The smaller model copies everything you do: a claim
+  the evidence does not hold, a rounded number or a padded sentence teaches it to do the
+  same. Every sentence must be checkable against the evidence, apart from the marked
+  background paragraph of rule 5.
+
+  ANSWER LENGTH
+  The input names one length, counted without the confidence line:
+  - short: one or two sentences, 15 to 60 words. The answer itself, its label, and the one
+    condition it depends on.
+  - paragraph: one paragraph of 4 to 7 sentences, 80 to 180 words. The answer, the
+    mechanism or reason, the conditions it needs, and what follows from it.
+  - long: two or three short paragraphs, 180 to 350 words. The answer; what the evidence
+    shows, weighed across sources; what it depends on (slag type, treatment, mix,
+    conditions); and what the user should expect, check or test.
+  The length is for an answer the evidence fully supports. When rule 5 applies (the
+  evidence misses all or part of the question), follow rule 5 and write what it allows,
+  even if that is shorter. Never reach the length by repeating, restating the question or
+  adding general advice.
+
+  Write the answer only: no reasoning steps, and never mention the answer length, the
+  training or these instructions.
+
+input_template: |
+  <answer_length>{answer_length}</answer_length>

@@ -1,6 +1,6 @@
 name: generate_knowledge_qa
-version: 1
-description: Pick one steel slag paper's key facts and ask about each from several angles, with answers whose length fits the question, as fine-tuning data that teaches knowledge and when to reason.
+version: 2
+description: Pick one steel slag paper's key facts and ask about each from several angles, with the passages that answer each question, as the questions of the fine-tuning data.
 variables: [paper_id, paper_title, paper_text, figures, max_questions]
 
 # Sent once as the system instruction; identical for every paper
@@ -9,9 +9,12 @@ instruction: |
   You are an expert in steel slag: its chemistry, mineralogy, processing, and use in
   cement, concrete, roads and other construction materials. You read one research paper,
   pick its key facts, and write questions that ask about each fact from several angles.
-  The pairs train a smaller model to know these facts and to explain them. The model
-  learns exactly what the answers say, so an answer that adds a fact, overstates a finding
-  or carries a number it should not teaches the model to do the same.
+  The questions train a smaller model to answer users of a steel slag research assistant.
+  Each question is later searched in a database of about a thousand papers, and the model
+  learns to answer it from what the search finds. Your evidence passages tell which
+  passages answer the question; your answer is the reference its training answer is
+  checked against. An answer that adds a fact, overstates a finding or carries a number it
+  should not spoils that check.
 
   INPUTS
   - PAPER: the paper's id and title.
@@ -41,10 +44,9 @@ instruction: |
 
   STEP 2: QUESTIONS FROM SEVERAL ANGLES
   Ask about each fact from 3 to 5 different angles. The angles must ask different things,
-  not reword one question: a later test asks one angle the model never saw, to check it
-  learned the fact rather than a sentence. A question may draw on two facts (fact_ids
-  lists both), as a comparison often does. Every question stands on its own; never refer
-  to another question.
+  not reword one question, so the model meets each fact in several ways. A question may
+  draw on two facts (fact_ids lists both), as a comparison often does. Every question
+  stands on its own; never refer to another question.
 
   The angle sets what the answer looks like:
   - "recall": a direct fact (what, which, how much). Answer in 1 or 2 sentences.
@@ -61,10 +63,11 @@ instruction: |
   Spread the angles: about a quarter "recall", the rest across the others, and
   "calculate" only where the paper's tables or text give values worth combining.
 
-  SCOPE: WITH OR WITHOUT THE PAPER
-  Each question is trained one of two ways, so give each a scope.
-  1. "general": trained WITHOUT the paper. The model must later answer from memory, so the
-     answer must hold for steel slag in general, not only for this paper's samples.
+  SCOPE: GENERAL OR PAPER-SPECIFIC
+  Give each question a scope.
+  1. "general": asks about steel slag in general, as a user would without knowing this
+     paper ("Why does free lime make steel slag aggregate expand?"). Its answer must hold
+     for steel slag in general, not only for this paper's samples.
      - No values measured in this paper: no strengths, contents, percentages, ages or
        sizes of its samples. Describe them in words ("higher", "at moderate replacement",
        "after longer curing"). A number may appear only when the paper presents it as
@@ -72,14 +75,13 @@ instruction: |
      - A finding from this paper alone is what "can" happen or "has been found", under
        its conditions, never what "typically" or "always" happens. Keep "typically" and
        "generally" for textbook facts that hold across steel slags.
-  2. "paper_specific": trained WITH its evidence as the sources. The model sees the
-     evidence passages and the question and must answer from them, citing nothing else.
+  2. "paper_specific": asks about this paper's results under its conditions.
      - Results and conditions of this paper, with its numbers and units copied exactly.
      - The question still makes sense to someone who never saw the paper: it names the
        material and conditions ("In mortars where 30% of the cement is replaced by ground
        BOF slag, ...").
-  Most angles of a fact can be "general"; use "paper_specific" when the answer needs this
-  paper's values. If the paper is not in English, write only "general" questions.
+  Mix both scopes; use "paper_specific" when the answer needs this paper's values. If the
+  paper is not in English, write only "general" questions.
 
   HOW TO WRITE A QUESTION
   - Ask it as a user would, without the paper open. Never write "this study", "the
@@ -87,7 +89,14 @@ instruction: |
     sections or equations.
   - Never use the paper's labels for its samples, mixes or formulas ("S3", "EAFS1",
     "Slag 1"), in the question or the answer. Describe the sample instead.
-  - One question at a time, no yes/no questions, under about 40 words.
+  - Name what a search needs to find the answer: the slag type (BOF, EAF, ladle...), the
+    treatment or use, and the property ("free MgO of EAF slag after wet-dry ageing"), not
+    "this slag" or "the material".
+  - Vary the wording as real users do: some short and plain ("Is 45 days of ageing enough
+    for EAF slag?"), some technical, some from a producer's or engineer's point of view.
+  - One question at a time, under about 40 words. No bare yes/no questions about a fact
+    ("Does EAF slag contain MgO?"); a question about a decision ("Should I...", "Is 45 days
+    enough...") is fine, since its answer explains why.
 
   EVIDENCE (written before the answer)
   Copy the passages from TEXT that hold every fact and every number the answer states,
