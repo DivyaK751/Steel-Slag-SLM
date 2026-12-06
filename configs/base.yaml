@@ -524,8 +524,9 @@ sft_evidence:
   # One question in five loses its own paper's passages, so the model learns to say what
   # the evidence does not cover instead of guessing
   paper_out_percent: 20
-  # Reader calls go over the network while the reranker runs; more than a few only queue
-  concurrency: 4
+  # Questions in flight. Keep 1 on a Mac: two threads on Apple's GPU (mps) crash the reranker
+  # ("A command encoder is already encoding"), and the reranker is the slow part anyway
+  concurrency: 1
   # The chat's reader (llm_gateway.reader_model) called on Vertex instead of the gateway, so
   # the run bills GOOGLE_CLOUD_PROJECT; reading a question into a form needs little thought
   reader_model: gemini-3.8-flash
