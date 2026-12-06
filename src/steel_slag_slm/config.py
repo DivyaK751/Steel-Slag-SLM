@@ -273,6 +273,27 @@ class SftEvidenceSettings(BaseModel):
     prices: ModelPrices
 
 
+class SftAnswerSettings(BaseModel):
+    """Step C of the v2 fine-tuning data: Gemini's checked answers to step B's evidence."""
+
+    evidence_dir: Path  # sft_evidence.output_dir, read only
+    output_dir: Path  # one JSONL file of answer records per paper
+    prompt_name: str  # answer_question_slm: the fine-tuned model's own prompt
+    target_prompt_name: str  # added to the system message while Gemini writes
+    revision_prompt_name: str  # asks for a rewrite that fixes the problems found
+    judge_prompt_name: str
+    writer_model: str  # Gemini on Vertex, billed to GOOGLE_CLOUD_PROJECT
+    writer_thinking_level: str | None = None
+    temperature: float = Field(ge=0, le=2)
+    judge_model: str
+    judge_thinking_level: str | None = None
+    max_attempts: int = Field(ge=1)  # the first answer plus rewrites
+    concurrency: int = Field(ge=1)  # questions in flight
+    max_run_usd: float = Field(gt=0)  # stops sending questions once the cost reaches it
+    writer_prices: ModelPrices
+    judge_prices: ModelPrices
+
+
 class SftDatasetSettings(BaseModel):
     """How the Q&A pairs written from papers become chat examples for fine-tuning."""
 
@@ -753,6 +774,13 @@ def load_sft_evidence_settings(config_path: Path = BASE_CONFIG_PATH) -> SftEvide
     section = _read_base_config(config_path)["sft_evidence"]
     folders = {key: PROJECT_ROOT / section[key] for key in ("questions_dir", "output_dir")}
     return SftEvidenceSettings(**{**section, **folders})
+
+
+def load_sft_answer_settings(config_path: Path = BASE_CONFIG_PATH) -> SftAnswerSettings:
+    """Build step C's settings; both folders are under the project."""
+    section = _read_base_config(config_path)["sft_answers"]
+    folders = {key: PROJECT_ROOT / section[key] for key in ("evidence_dir", "output_dir")}
+    return SftAnswerSettings(**{**section, **folders})
 
 
 def load_sft_dataset_settings(config_path: Path = BASE_CONFIG_PATH) -> SftDatasetSettings:

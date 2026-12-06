@@ -546,6 +546,35 @@ sft_evidence:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
 
+# Step C of the v2 fine-tuning data (build-sft-answers): Gemini writes each question's answer
+# from step B's evidence with the fine-tuned model's prompt; code checks and a judge review it
+sft_answers:
+  evidence_dir: data/interim/sft_evidence
+  output_dir: data/interim/sft_answers
+  prompt_name: answer_question_slm
+  target_prompt_name: sft_answer_target
+  revision_prompt_name: sft_answer_revision
+  judge_prompt_name: judge_sft_answer
+  # The model copies these answers, so they get Flash's full reasoning; Pro ($2 / $12) would
+  # cost about three times as much
+  writer_model: gemini-3.8-flash
+  writer_thinking_level: high
+  temperature: 0.2  # as the chat's answer model
+  # Checking each sentence against the evidence is reading, so medium thinking is enough
+  judge_model: gemini-3.8-flash
+  judge_thinking_level: medium
+  # An answer with problems is rewritten once with them listed; dropping it instead would
+  # lose mostly the hard questions
+  max_attempts: 2
+  concurrency: 8
+  max_run_usd: 2
+  writer_prices:
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
+  judge_prices:
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
+
 sft_dataset:
   qa_dir: data/interim/paper_qa
   general_dir: data/interim/paper_qa_general

@@ -26,6 +26,7 @@ from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
 from steel_slag_slm.agents.table_fit import TableFit
+from steel_slag_slm.agents.training_answer import AnswerPrompts
 from steel_slag_slm.config import (
     RETRIEVAL_EVAL_PATH,
     AnswerSettings,
@@ -51,6 +52,7 @@ from steel_slag_slm.config import (
     load_retrieval_eval_set,
     load_screening_settings,
     load_settings,
+    load_sft_answer_settings,
     load_sft_comparison_settings,
     load_sft_dataset_settings,
     load_sft_evidence_settings,
@@ -101,6 +103,11 @@ from steel_slag_slm.llm.vertex_json import VertexJsonModel
 from steel_slag_slm.pipelines.assistant_setup import build_assistant, build_retrieval
 from steel_slag_slm.pipelines.background_figure_reader import BackgroundFigureReader
 from steel_slag_slm.pipelines.build_index import run_build_index
+from steel_slag_slm.pipelines.build_sft_answers import (
+    answer_with_checks,
+    run_sft_answers,
+    summarize_answers,
+)
 from steel_slag_slm.pipelines.build_sft_dataset import (
     format_sft_dataset_summary,
     paper_split,
@@ -901,6 +908,66 @@ def _parse_shard(parser: argparse.ArgumentParser, text: str) -> tuple[int, int]:
     if match is None or not 1 <= int(match.group(1)) <= int(match.group(2)):
         parser.error("--shard must look like K/N with 1 <= K <= N, e.g. 2/4")
     return int(match.group(1)), int(match.group(2))
+
+
+def build_sft_answers() -> None:
+    """Step C of the v2 fine-tuning data: Gemini's checked answer to each step B record."""
+    _setup_logging()
+    parser = argparse.ArgumentParser(description=build_sft_answers.__doc__)
+    parser.add_argument("--paper-ids", nargs="+", default=None, help="only these papers")
+    parser.add_argument(
+        "--max-papers", type=int, default=None, help="only the first N papers, in ID order"
+    )
+    parser.add_argument("--concurrency", type=int, default=None, help="questions in flight")
+    parser.add_argument(
+        "--max-gemini-usd", type=float, default=None, help="default: sft_answers.max_run_usd"
+    )
+    args = parser.parse_args()
+
+    settings = load_sft_answer_settings()
+    overrides = {"concurrency": args.concurrency, "max_run_usd": args.max_gemini_usd}
+    settings = settings.model_copy(update={k: v for k, v in overrides.items() if v is not None})
+    # Questions the reader took for small talk have no evidence to answer from
+    evidence = [r for r in read_records(settings.evidence_dir) if r["status"] == "ok"]
+    papers = sorted({r["paper_id"] for r in evidence})
+    if args.paper_ids:
+        papers = [paper for paper in papers if paper in set(args.paper_ids)]
+    papers = papers[: args.max_papers]
+    done = done_ids(settings.output_dir)
+    todo = [r for r in evidence if r["paper_id"] in set(papers) and r["id"] not in done]
+    print(f"{len(papers)} papers: {len(todo)} answers to write, {len(done)} already done")
+    if todo:
+        writer = VertexJsonModel(settings.writer_model, settings.writer_thinking_level)
+        judge = VertexJsonModel(settings.judge_model, settings.judge_thinking_level)
+        prompts = AnswerPrompts(
+            answer=load_prompt(settings.prompt_name),
+            target=load_prompt(settings.target_prompt_name),
+            revision=load_prompt(settings.revision_prompt_name),
+            judge=load_prompt(settings.judge_prompt_name),
+        )
+
+        def cost() -> float:
+            return estimate_cost_usd(writer.usage, settings.writer_prices) + estimate_cost_usd(
+                judge.usage, settings.judge_prices
+            )
+
+        outcomes = run_sft_answers(
+            todo,
+            lambda question, text: answer_with_checks(
+                question, text, writer, judge, prompts, settings.temperature, settings.max_attempts
+            ),
+            settings,
+            over_budget=lambda: cost() >= settings.max_run_usd,
+        )
+        answered = outcomes["kept"] + outcomes["dropped"]
+        print("This run:", ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
+        print(
+            f"Gemini cost: ${cost():.2f} (cap ${settings.max_run_usd:.2f}), "
+            f"${cost() / max(answered, 1):.4f} per answer"
+        )
+    records = [r for r in read_records(settings.output_dir) if r["paper_id"] in set(papers)]
+    print("\n".join(summarize_answers(records)))
+    print(f"Records: {settings.output_dir}")
 
 
 def export_parsed() -> None:
