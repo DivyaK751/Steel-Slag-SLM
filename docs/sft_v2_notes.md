@@ -176,3 +176,18 @@ on the L4.
   Dropped answers are kept in the records with their reasons.
 - **reply_only records are skipped.** These are knowledge questions the reader mistook for
   small talk, so a one-line reply would be a wrong target. Small talk gets its own examples.
+
+**Budget (2026-12-06).** Gemini is capped at $50 from here (HPML credits, project
+`slag-qa-gen`); the VM runs on the capstone credits ($19).
+
+| Gemini item | Target |
+|---|---|
+| Step C, 1,766 knowledge answers | about $20 |
+| Steps B and C for about 400 table questions and 100 small-talk messages | about $8 |
+| Step D judge, step F judging | about $7 |
+| Reserve | about $15 |
+
+- The writer moves from high to medium thinking to fit this. The pilot shows the tokens per
+  answer; if medium answers fall short, high goes back on and the extra sources shrink.
+- v1's ~1,000 questions are left out unless money remains. They overlap the knowledge
+  questions, while table questions fill a real gap (`[S#]` rows, author-year citations).
