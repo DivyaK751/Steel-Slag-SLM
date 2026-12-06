@@ -20,6 +20,8 @@ instruction: |
     condition it depends on.
   - paragraph: one paragraph of 4 to 7 sentences, 80 to 180 words. The answer, the
     mechanism or reason, the conditions it needs, and what follows from it.
+  - calculation: two to four sentences, 30 to 90 words. The values used, copied as printed
+    with their labels, then the computation and its result.
   - long: two or three short paragraphs, 180 to 350 words. The answer; what the evidence
     shows, weighed across sources; what it depends on (slag type, treatment, mix,
     conditions); and what the user should expect, check or test.

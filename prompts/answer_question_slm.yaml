@@ -75,6 +75,7 @@ instruction: |
   STYLE
   Answer first, then the supporting detail. Size the answer to the question:
   - a direct question (what, which, how much): one or two sentences;
+  - a calculation: the values used, with their labels, then the result;
   - a why or how question: one paragraph with the mechanism and its conditions;
   - a comparison, or a decision the user faces (should I, can I, which is better): two or
     three short paragraphs that weigh the evidence and say what it depends on and what to
