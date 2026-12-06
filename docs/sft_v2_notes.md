@@ -191,3 +191,37 @@ on the L4.
   answer; if medium answers fall short, high goes back on and the extra sources shrink.
 - v1's ~1,000 questions are left out unless money remains. They overlap the knowledge
   questions, while table questions fill a real gap (`[S#]` rows, author-year citations).
+
+**First step C pilot, 3 papers (2026-12-06).** 43 of 46 answers kept, but 27 of them only
+after a rewrite, at $0.049 an answer: about $86 for all 1,766, against a $20 target.
+
+- **Most first answers went beyond the evidence:** 22 had unsupported claims, mostly a
+  mechanism or consequence Gemini added to complete an explanation ("no chlorides, so no
+  corrosion risk"). The judge was right in almost every case checked. Left in, the model
+  would learn to invent the "why".
+- **Answers were too long and over-formatted:** median 357 words for recall and 466 for
+  compare, with headings, LaTeX and "everything else the evidence says" sections. Cause:
+  `sft_answer_target` asked for the evidence's other sources, limits and risks in every
+  answer.
+- **The judge cost as much as the writer**, about 2,500 thinking tokens a call at medium.
+- **A few judge flags were nitpicks:** 0.4 written as 0.40, and 0 as 0.00.
+- **Fixes:**
+  - `sft_answer_target` v5 puts staying inside the evidence first, answers only the
+    question asked, and bans headings and LaTeX;
+  - the judge runs at low thinking and accepts equal values written differently, and the
+    code checks do the same;
+  - cached input (most of a rewrite) is priced at Vertex's cached rate.
+
+**Japanese papers broke the key-passage check.** Quote matching kept only a-z and digits, so
+a Japanese quote normalized to almost nothing and matched any evidence.
+
+- 17 papers and 272 records were affected.
+- 108 key_in records actually hold no key passage. They are still valid examples of saying
+  what the evidence lacks, but they aren't the key_in examples they claim to be.
+- The 10 paper_out records that seemed to hold their own paper's passages were all this
+  bug, apart from one English case: two versions of the same ultrasound-carbonation study
+  (W2525848717 and W2526021709). That's a near-duplicate paper, not a pipeline leak.
+- **Fix:** matching keeps CJK characters. The 108 records get rebuilt in the next step B
+  run, with the table questions.
+- Step B's search hit rate (36%) was inflated by these records; the real rate is slightly
+  lower.
