@@ -89,3 +89,27 @@ def test_an_age_without_a_column_uses_the_nearest_and_searches_the_papers():
     assert [call.tool for call in prepared.plan.calls] == ["lookup", "paper_search"]
     assert searched == ["14-day strength of steel slag concrete"]
     assert "No 14-day column" in prepared.evidence
+
+
+def test_catalogue_keeps_only_the_papers_keep_paper_accepts(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from steel_slag_slm.config import SlagCatalogueSettings
+    from steel_slag_slm.pipelines import prepare_evidence as module
+
+    entries = [SimpleNamespace(source_id="W1"), SimpleNamespace(source_id="W2")]
+    monkeypatch.setattr(module, "read_catalogue", lambda client, table: entries)
+    settings = SlagCatalogueSettings(
+        dataset="d", table="t", min_coverage_pct=90, max_range_width=2, heavy_metal_limits={}
+    )
+    client = SimpleNamespace(project="p")
+    tools = module.build_route_tools(
+        client,
+        settings,
+        None,
+        None,
+        lambda q, k: [],
+        keep_paper=lambda paper: paper == "W2",  # type: ignore[arg-type]
+    )
+
+    assert [entry.source_id for entry in tools.catalogue()] == ["W2"]

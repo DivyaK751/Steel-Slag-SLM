@@ -67,18 +67,21 @@ def build_route_tools(
     reference: SlagReference,
     paper_search: Callable[[str, int], list[SearchHit]],
     data_project: str | None = None,
+    keep_paper: Callable[[str], bool] | None = None,
 ) -> RouteTools:
     """The router's tools on the real data: the catalogue and sheets in BigQuery, and the
     paper search passed in. The catalogue is read once, on first use.
 
     data_project holds the tables when it differs from the client's (billing) project.
+    keep_paper, if given, keeps only the catalogue slags of the papers it accepts.
     """
     dataset_id = f"{data_project or client.project}.{catalogue_settings.dataset}"
     table_id = f"{dataset_id}.{catalogue_settings.table}"
 
     @cache
     def catalogue() -> tuple[SlagCatalogueEntry, ...]:
-        return tuple(read_catalogue(client, table_id))
+        entries = read_catalogue(client, table_id)
+        return tuple(e for e in entries if keep_paper is None or keep_paper(e.source_id))
 
     def similar(profile: SlagProfile) -> SimilarSlags:
         return find_similar_slags(

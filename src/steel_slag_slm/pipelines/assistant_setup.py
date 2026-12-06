@@ -34,6 +34,7 @@ from steel_slag_slm.pipelines.prepare_evidence import (
 )
 from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
+from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.schemas import PaperCitation
 
@@ -65,6 +66,8 @@ class Assistant:
     answer_settings: AnswerSettings
     paper_citations: PaperCitations  # title, authors, year and DOI of papers, by OpenAlex id
     connect_model: ModelConnector
+    # (query, paper_id, top_k) -> that paper's passages, best first; the chat doesn't use it
+    search_paper: Callable[[str, str, int], list[SearchHit]] | None = None
 
     def with_models(self, choice: ModelChoice) -> "Assistant":
         """This assistant reading and writing with the chosen models; the rest is shared."""
@@ -98,10 +101,13 @@ def build_assistant(
     parsed_folder: str | None = None,
     reader_model: str | None = None,
     answer_model: str | None = None,
+    keep_paper: Callable[[str], bool] | None = None,
 ) -> Assistant:
     """Connect to Drive, BigQuery and the gateway and load the search index (slow: once).
 
     Model names left as None use llm_gateway.reader_model / answer_model in base.yaml.
+    keep_paper, if given, limits the paper search and the catalogue to the papers it
+    accepts (fine-tuning data is built from training papers only).
     """
     routing = load_question_routing_settings()
     embedding = load_embedding_settings()
@@ -116,6 +122,8 @@ def build_assistant(
         embedding.model,
         encoder.dimension,
     )
+    if keep_paper is not None:
+        store.remove_papers({paper for paper in store.paper_ids if not keep_paper(paper)})
     retriever = TwoStageRetriever(
         store,
         encoder,
@@ -136,6 +144,7 @@ def build_assistant(
         load_slag_reference(),
         lambda query, top_k: retriever.search(query, top_k),
         data_project,
+        keep_paper,
     )
     papers_table = load_papers_table()
     sdk = connect(gateway)  # one connection pool for every model the chat switches to
@@ -160,4 +169,5 @@ def build_assistant(
         answer_settings=answer_settings,
         paper_citations=paper_citations,
         connect_model=connect_model,
+        search_paper=lambda query, paper, top_k: retriever.search(query, top_k, paper),
     )
