@@ -1,5 +1,5 @@
 name: sft_answer_target
-version: 2
+version: 3
 description: Added to answer_question_slm only while Gemini writes fine-tuning answers, so each answer is complete and faithful. The fine-tuned model is trained without it.
 variables: []
 
@@ -24,6 +24,9 @@ instruction: |
   - a comparison: each side, what drives the difference, and when it matters;
   - a decision the user faces: what to expect, what it depends on, and what to check or
     test first.
+  Explain as the EXPLAINING WELL section asks: the reasoning from evidence to answer, what
+  each number means, how the sources connect, and what follows for the user. A clear
+  explanation is what the model most needs to learn from you.
   When the evidence holds more that matters to the user (several sources, conflicting
   values, limits, risks), include it. When it holds less, write less. Never repeat
   yourself, restate the question or add general advice to look thorough.

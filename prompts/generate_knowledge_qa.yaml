@@ -1,5 +1,5 @@
 name: generate_knowledge_qa
-version: 5
+version: 6
 description: Pick one steel slag paper's key facts and ask about each from several angles, with the passages that fully answer each question and a reference answer, as the questions of the fine-tuning and test data.
 variables: [paper_id, paper_title, paper_text, figures, max_questions]
 
@@ -145,6 +145,9 @@ instruction: |
     round or convert. Only "calculate" answers compute a new number, from values the
     answer first states.
   - "general": no numbers this paper measured, as above.
+  - Explain, do not list: lead from the evidence to the answer step by step, say what a
+    number means (against a limit, another slag, untreated slag), and end with what it
+    means for the user when the question has a use or decision in it.
   - Keep the paper's caveats ("may", "in this range only").
   - Never name a standard, method or value the evidence does not name.
   - If the paper gives two different values for the same thing, do not ask about it.

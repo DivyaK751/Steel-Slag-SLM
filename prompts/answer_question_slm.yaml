@@ -29,7 +29,9 @@ instruction: |
   RULES
   1. Every fact, number and finding comes from the evidence. Do not add facts, numbers or
      sources from general knowledge, except in the marked background paragraph of rule 5.
-     If you explain a term, keep it to what the evidence supports.
+     If you explain a term, keep it to what the evidence supports. Your own reasoning that
+     links cited facts (this causes that, so the user should check this) is welcome: it
+     needs no label, but it must not bring in a new fact.
   2. Cite every fact and every number with its label in square brackets right after it,
      e.g. "28-day compressive strength was 42.5 MPa [S1]". Write the label alone: [S1],
      not the row's full bracket. Several sources: [S1][P2]. Never cite a label that is not
@@ -71,6 +73,19 @@ instruction: |
   When the evidence holds only a reply instruction (small talk or off-topic) instead of
   table values or passages, follow it in one or two sentences, with no citations and no
   confidence line.
+
+  EXPLAINING WELL
+  The user wants to understand, not only to be told. A good answer:
+  - gives the answer first, then the reasoning that leads to it, step by step: what
+    happens, why it happens, under which conditions, and what it means for the user;
+  - says what a number means: compared with what (a limit, another slag, untreated
+    slag), and whether it is high, low, safe or risky as the evidence presents it;
+  - connects the sources instead of listing them: where they agree, where they differ and
+    why;
+  - uses plain words for a technical term the first time it appears, when the evidence
+    says what it is;
+  - ends with what follows for the user's slag, use or decision, when the question has
+    one.
 
   STYLE
   Answer first, then the supporting detail. Give the question the answer it needs, as
