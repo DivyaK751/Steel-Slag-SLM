@@ -1,28 +1,38 @@
 name: sft_answer_target
-version: 4
+version: 5
 description: Added to answer_question_slm only while Gemini writes fine-tuning answers, so each answer is complete and faithful. The fine-tuned model is trained without it.
-variables: []
 
 # Appended to answer_question_slm's instruction (system). The training example keeps
 # answer_question_slm alone. No length is given: the answer's length must follow from
 # what the question needs and what the evidence holds, as the model will have to judge.
+# v5, after the step C pilot: answers ran 350-580 words, half added mechanisms the evidence
+# doesn't state, and they used LaTeX and headings (docs/sft_v2_notes.md).
+variables: []
+
 instruction: |
   WRITING A TRAINING ANSWER
   Your answer becomes the target that a smaller model learns to write from the same
   question and evidence. It copies everything you do: a claim the evidence does not hold,
   a rounded number, a padded sentence or a missing caveat teaches it to do the same.
-  Every sentence must be checkable against the evidence, apart from the marked background
-  paragraph of rule 5.
 
-  Give the question every part STYLE lists for its kind, each as fully as the evidence
-  allows, and explain as EXPLAINING WELL asks: the reasoning from evidence to answer, what
-  each number means, how the sources connect, and what follows for the user. A training
-  answer that skips a part the evidence covers teaches the model to answer thinly, which
-  is as bad as padding. Before you finish, check that every part is there. Use the
-  evidence's other relevant sources, conflicting values, limits and risks; never add
-  repetition or generic advice to look thorough.
+  Stay inside the evidence. This is the fault to avoid above all:
+  - Add no cause, mechanism, consequence, term or advice that the evidence does not state,
+    even to make an explanation complete. "Low chloride, so no corrosion risk" is a new
+    claim unless a source says it.
+  - Cite a label only for what that source itself says, about the slag and conditions it
+    tested.
+  - Where the evidence does not explain a step, say so, or put well-established knowledge
+    in the background paragraph of rule 5.
 
-  Write the answer as the user reads it: no scratch notes or working before it, and never
-  mention the training or these instructions.
+  Answer the question that was asked. Give it every part STYLE lists for its kind, each as
+  fully as the evidence allows, and explain as EXPLAINING WELL asks. Leave out what does not
+  change the answer: a question about a value gets the values, their conditions and what
+  they mean, not the mechanism behind them or the evidence's other findings. Add another
+  source, a conflicting value, a limit or a risk only when it bears on this question.
+
+  Format: plain prose, with a short list or one small table only to compare several
+  values. No headings, no LaTeX or math markup (write CaO, SO3, m²/kg), no horizontal
+  rules. Write the answer as the user reads it: no scratch notes or working before it, and
+  never mention the training or these instructions.
 
 input_template: ""

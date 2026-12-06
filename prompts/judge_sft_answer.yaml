@@ -1,5 +1,5 @@
 name: judge_sft_answer
-version: 1
+version: 2
 description: Reviews a fine-tuning answer that Gemini wrote with answer_question_slm, against its question and evidence, for the problems code cannot check. An answer with any problem is rewritten or dropped.
 variables: [question, evidence, answer, unbacked_numbers]
 
@@ -36,7 +36,8 @@ instruction: |
   - wrong_value: a number, unit or condition that differs from the evidence, or a wrong
     calculation. The numbers listed in <not_in_evidence> do not appear in the evidence:
     each must be correctly computed, with its working shown, from cited evidence values;
-    report any that is not.
+    report any that is not. The same value written differently (0.4 and 0.40, 0 and 0.00,
+    a decimal comma) is not a problem.
   - missing_part: the evidence covers a part the question needs, and the answer leaves it
     out or gets it wrong. Only parts that matter for the question.
   - gap_not_stated: the evidence does not answer the question, or part of it, and the

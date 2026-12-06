@@ -561,20 +561,25 @@ sft_answers:
   writer_model: gemini-3.8-flash
   writer_thinking_level: medium
   temperature: 0.2  # as the chat's answer model
-  # Checking each sentence against the evidence is reading, so medium thinking is enough
+  # Low: in the pilot, medium thinking made the judge cost as much as the writer (about
+  # 2,500 thinking tokens a call) while it mostly checks quotes against the evidence
   judge_model: gemini-3.8-flash
-  judge_thinking_level: medium
+  judge_thinking_level: low
   # An answer with problems is rewritten once with them listed; dropping it instead would
   # lose mostly the hard questions
   max_attempts: 2
   concurrency: 8
   max_run_usd: 2
+  # A rewrite or second judging repeats the prompt's start, which Vertex bills at 10% from
+  # its cache
   writer_prices:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
+    cached_input_usd_per_million: 0.075
   judge_prices:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
+    cached_input_usd_per_million: 0.075
 
 sft_dataset:
   qa_dir: data/interim/paper_qa

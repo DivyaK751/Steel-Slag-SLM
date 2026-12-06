@@ -21,6 +21,7 @@ _CONFIDENCE = re.compile(r"^\**Confidence:?\**\s*(high|medium|low)\s*[-–—:]+
 _SLAG_PAPER = re.compile(r"^\[(S\d+)\] (W\d+)\b", re.M)
 _PASSAGE_PAPER = re.compile(r"^\[(P\d+)\] .*\((W\d+), \w+\)\s*$", re.M)
 _MIN_WORDS = 10
+_ANY_NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,6 +78,12 @@ def label_papers(evidence: str) -> dict[str, str]:
     return dict(_SLAG_PAPER.findall(evidence)) | dict(_PASSAGE_PAPER.findall(evidence))
 
 
+def _unequal_numbers(answer: str, evidence: str) -> list[str]:
+    """Numbers in the answer whose value isn't in the evidence: "0.40" matches "0.4" and "0,4"."""
+    values = {float(n.replace(",", ".")) for n in _ANY_NUMBER.findall(evidence)}
+    return sorted(n for n in unbacked_numbers(answer, evidence) if float(n) not in values)
+
+
 def check_answer(answer: str, evidence: str) -> AnswerChecks:
     """Check a tidied answer (tidy_answer) against the evidence it was written from."""
     sourced, background = split_background(answer)
@@ -87,7 +94,7 @@ def check_answer(answer: str, evidence: str) -> AnswerChecks:
     defined = defined_labels(evidence)
     return AnswerChecks(
         unknown_labels=[label for label in cited if label not in defined],
-        unbacked_numbers=sorted(unbacked_numbers(sourced, evidence)),
+        unbacked_numbers=_unequal_numbers(sourced, evidence),
         confidence=confidence[1].lower() if confidence else None,
         cited_papers=len({papers[label] for label in cited if label in papers}),
         background_has_values=bool(background)

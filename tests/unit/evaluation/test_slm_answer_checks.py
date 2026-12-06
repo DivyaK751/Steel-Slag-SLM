@@ -76,3 +76,9 @@ def test_the_background_paragraph_must_hold_no_values() -> None:
 
 def test_labels_are_mapped_to_their_papers() -> None:
     assert label_papers(EVIDENCE) == {"S1": "W111", "P1": "W222"}
+
+
+def test_a_number_written_differently_but_equal_is_backed() -> None:
+    answer = "Free lime was 0.960% [S1] and 0.00% chloride [P1].\nConfidence: medium - two papers"
+
+    assert check_answer(answer, EVIDENCE).unbacked_numbers == []

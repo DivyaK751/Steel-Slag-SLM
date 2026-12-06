@@ -968,7 +968,8 @@ def build_sft_answers() -> None:
         for name, model in (("writer", writer), ("judge", judge)):
             usage = model.usage  # output includes thinking
             print(
-                f"  {name}: {usage.input_tokens / max(answered, 1):,.0f} input and "
+                f"  {name}: {usage.input_tokens / max(answered, 1):,.0f} input "
+                f"({usage.cached_tokens / max(usage.input_tokens, 1):.0%} cached) and "
                 f"{usage.output_tokens / max(answered, 1):,.0f} output tokens per answer"
             )
     records = [r for r in read_records(settings.output_dir) if r["paper_id"] in set(papers)]

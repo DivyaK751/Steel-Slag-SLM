@@ -158,6 +158,9 @@ class ModelPrices(BaseModel):
 
     input_usd_per_million: float
     output_usd_per_million: float
+    # Input a provider served from its cache (Vertex: a repeated prompt start); None bills it
+    # at the input rate
+    cached_input_usd_per_million: float | None = None
 
 
 class AgentSettings(BaseModel):
