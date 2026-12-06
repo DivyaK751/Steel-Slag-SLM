@@ -116,3 +116,18 @@ records. The 15 failures had three causes:
 - **Serving and training** must match:
   - qwen3-8b-slag is served with `evidence_max_chars` 20,000 and the same table ranking.
   - Step E's `max_length` must rise from v1's 2,048 to about 9,000 tokens.
+
+**Fourth 3-paper run, with ranked rows and 20,000 characters.** The run is ready for all
+papers.
+
+- **Key passages in the evidence:** 37 of 40 key_in records. Two of the three misses are
+  quotes not found in the paper's text.
+- **Evidence length:** median 19,448 characters.
+- **paper_out:** 11 records, none holding its own paper.
+- **Finding for the team:** with the same search, the share of questions whose key
+  passages survive into the evidence rose from 29% (12,000 characters) to 45% (20,000).
+  Explain went from 27% to 53%, recall from 43% to 64%.
+  - So the chat's 12,000-character cut drops relevant passages the search did find.
+  - Compare and apply stay at about 25%, because they need several passages, often from
+    different sections.
+- **Full run:** 1,735 questions left, about $10 of reader cost and about 4 hours on the L4.
