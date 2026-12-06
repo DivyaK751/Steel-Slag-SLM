@@ -303,9 +303,10 @@ def render_evidence(lookup: SlagLookup) -> str:
             span = f"{summary.low:g}"
             if summary.high != summary.low:
                 span += f"-{summary.high:g}"
+            cited = f" [{'; '.join(summary.sources)}]" if summary.sources else ""
             lines.append(
                 f"Summary {summary.column}: {span} {summary.unit}, {summary.value_count} values, "
-                f"{summary.study_count} studies [{'; '.join(summary.sources)}]"
+                f"{summary.study_count} studies{cited}"
             )
         for slag in lookup.slags:
             lines += [

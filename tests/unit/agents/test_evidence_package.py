@@ -4,7 +4,7 @@ from steel_slag_slm.agents.router import RoutePlan, ToolCall, ToolResults
 from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry
 from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.similar_slags import ProfileCheck, SimilarSlag, SimilarSlags
-from steel_slag_slm.rag.slag_lookup import SheetRow, SlagEvidence, SlagLookup
+from steel_slag_slm.rag.slag_lookup import SheetRow, SlagEvidence, SlagLookup, lookup_of
 from steel_slag_slm.schemas import Chunk
 
 CONCRETE = "6 Concrete Performance"
@@ -75,7 +75,7 @@ def _broad_lookup(papers: int) -> SlagLookup:
         )
         row = SheetRow(CONCRETE, f"W{n}", "MAT-0001", None, None, {strength: f"{n}.5"}, {})
         slags.append(SlagEvidence(f"S{n}", entry, None, {CONCRETE: [row]}))
-    return SlagLookup(slags, [], [])
+    return lookup_of(slags)  # with summaries, as filter_lookup gives
 
 
 def test_a_broad_table_is_cut_to_leave_room_for_passages():
@@ -84,7 +84,10 @@ def test_a_broad_table_is_cut_to_leave_room_for_passages():
     text = build_evidence("strength?", PLAN, FORM, results, 6000, max_table_chars=2000)
 
     assert "[P1]" in text
-    assert "of the 200 slags that match the question" in text
+    assert "of the 200 slags that match the question; the summary ranges cover all 200" in text
+    assert "1.5-200.5 MPa, 200 values, 200 studies [S1; S2" in text  # range of all 200
+    shown = text.count("CaO 38%")
+    assert 1 < shown < 200 and f"S{shown + 1}" not in text  # cites only the slags shown
     assert text.index("[S1] W150") < text.index("[P1]")  # the passage's own paper comes first
 
 
