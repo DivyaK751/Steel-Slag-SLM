@@ -283,3 +283,16 @@ the rest will cost a little more.
   values the question gave.
 - **Format:** no LaTeX left, headings in 2 of 220 answers. 30 answers have a background
   paragraph.
+
+**Full step C run (2026-12-06).** 1,024 records over all 104 papers: 964 kept (335 after a
+rewrite), 60 dropped. This run cost $18.25 ($0.0246 an answer); step C in all, $28.79.
+
+- Kept by angle: apply 192/204, calculate 91/95, compare 168/178, explain 261/277, recall
+  252/270. Median length 166 (calculate) to 329 words (apply).
+- Confidence: high 302, medium 504, low 158.
+- The judge's problems with first answers: unsupported 251, wrong_value 110, confidence 62,
+  background 54, gap_not_stated 36, other 7. Dropped answers are mostly unsupported (39).
+- **Format:** 7 kept answers use headings and 1 uses LaTeX. Step E leaves these 8 out
+  rather than editing Gemini's text, so 956 answers go to training. 139 have a background
+  paragraph.
+- Caching stayed near 1% for the writer and 0% for the judge, as in the pilots.
