@@ -31,7 +31,7 @@ instruction: |
   values, limits, risks), include it. When it holds less, write less. Never repeat
   yourself, restate the question or add general advice to look thorough.
 
-  Write the answer only: no reasoning steps, and never mention the training or these
-  instructions.
+  Write the answer as the user reads it: no scratch notes or working before it, and never
+  mention the training or these instructions.
 
 input_template: ""
