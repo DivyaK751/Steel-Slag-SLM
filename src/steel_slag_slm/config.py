@@ -291,6 +291,22 @@ class TableQaSettings(BaseModel):
     prices: ModelPrices
 
 
+class SmallTalkSettings(BaseModel):
+    """Small-talk and off-topic examples: Gemini's messages and the chat's short replies."""
+
+    output_dir: Path  # messages.json and small_talk.jsonl
+    message_prompt_name: str
+    answer_prompt_name: str  # answer_question_slm: the fine-tuned model's prompt
+    model: str  # Gemini on Vertex, billed to GOOGLE_CLOUD_PROJECT
+    thinking_level: str | None = None
+    temperature: float = Field(ge=0, le=2)
+    chat_messages: int = Field(gt=0)
+    off_topic_messages: int = Field(gt=0)
+    concurrency: int = Field(ge=1)
+    max_run_usd: float = Field(gt=0)
+    prices: ModelPrices
+
+
 class SftAnswerSettings(BaseModel):
     """Step C of the v2 fine-tuning data: Gemini's checked answers to step B's evidence."""
 
@@ -797,6 +813,12 @@ def load_sft_evidence_settings(config_path: Path = BASE_CONFIG_PATH) -> SftEvide
     keys = ("questions_dir", "table_questions_dir", "output_dir")
     folders = {key: PROJECT_ROOT / section[key] for key in keys}
     return SftEvidenceSettings(**{**section, **folders})
+
+
+def load_small_talk_settings(config_path: Path = BASE_CONFIG_PATH) -> SmallTalkSettings:
+    """Build the small-talk examples' settings; the folder is under the project."""
+    section = _read_base_config(config_path)["sft_small_talk"]
+    return SmallTalkSettings(**{**section, "output_dir": PROJECT_ROOT / section["output_dir"]})
 
 
 def load_table_qa_settings(config_path: Path = BASE_CONFIG_PATH) -> TableQaSettings:

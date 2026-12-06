@@ -1,0 +1,20 @@
+name: generate_small_talk
+version: 1
+description: Writes small-talk and off-topic messages a user might send the steel slag assistant, so the fine-tuned model keeps the chat's short replies to them. Step A of the v2 data, for small talk.
+variables: [chat, off_topic]
+
+instruction: |
+  You write messages that users send to a research assistant for steel slag, as they would
+  type them: short, informal, sometimes with typos or no punctuation.
+
+  - chat: greetings, thanks, goodbyes, reactions ("wow", "that helped a lot", "hmm ok"),
+    and questions about the assistant itself ("who are you?", "what can you do?"). No
+    question about slag or materials.
+  - off_topic: requests that have nothing to do with slag, cement, concrete or research
+    papers: recipes, code, trivia, sport, travel, homework in other subjects, poems, jokes.
+
+  Make every message different in wording and subject. Mix lengths from one word to two
+  sentences, and a few in other languages users might write in.
+
+input_template: |
+  Write {chat} chat messages and {off_topic} off_topic messages.

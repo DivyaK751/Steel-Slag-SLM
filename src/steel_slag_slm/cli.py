@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import textwrap
+from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -24,6 +25,7 @@ from steel_slag_slm.agents.figure_reader import build_figure_reader_agent
 from steel_slag_slm.agents.paper_qa_writer import build_paper_qa_agent, build_qa_generalizer_agent
 from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
+from steel_slag_slm.agents.small_talk_writer import write_messages, write_reply
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
 from steel_slag_slm.agents.table_fit import TableFit
 from steel_slag_slm.agents.table_question_writer import write_table_questions
@@ -61,6 +63,7 @@ from steel_slag_slm.config import (
     load_sft_training_settings,
     load_slag_catalogue_settings,
     load_slag_reference,
+    load_small_talk_settings,
     load_table_description_settings,
     load_table_qa_settings,
 )
@@ -126,6 +129,7 @@ from steel_slag_slm.pipelines.build_sft_evidence import (
     summarize,
 )
 from steel_slag_slm.pipelines.build_slag_catalogue import run_catalogue_build
+from steel_slag_slm.pipelines.build_small_talk import run_small_talk, stored_messages, with_ids
 from steel_slag_slm.pipelines.build_table_qa import paper_order, run_table_qa, summarize_table_qa
 from steel_slag_slm.pipelines.compare_extraction import compare_runs
 from steel_slag_slm.pipelines.describe_tables import (
@@ -911,6 +915,55 @@ def build_table_qa() -> None:
     print(f"Gemini cost: ${cost():.2f} (cap ${max_usd:.2f})")
     print("\n".join(summarize_table_qa(settings.output_dir)))
     print(f"Questions: {settings.output_dir}")
+
+
+def build_small_talk() -> None:
+    """Small-talk and off-topic examples for fine-tuning: Gemini's messages and replies."""
+    _setup_logging()
+    _quiet_gemini_logs()
+    parser = argparse.ArgumentParser(description=build_small_talk.__doc__)
+    parser.add_argument(
+        "--max-gemini-usd", type=float, default=None, help="default: sft_small_talk.max_run_usd"
+    )
+    args = parser.parse_args()
+
+    settings = load_small_talk_settings()
+    max_usd = args.max_gemini_usd or settings.max_run_usd
+    model = VertexJsonModel(settings.model, settings.thinking_level)
+    answer_prompt = load_prompt(settings.answer_prompt_name)
+    messages = stored_messages(
+        settings.output_dir / "messages.json",
+        lambda: write_messages(
+            settings.chat_messages,
+            settings.off_topic_messages,
+            model,
+            load_prompt(settings.message_prompt_name),
+        ),
+    )
+    todo = [m for m in with_ids(messages) if m["id"] not in done_ids(settings.output_dir)]
+    print(f"{len(messages)} messages: {len(todo)} replies to write")
+
+    def cost() -> float:
+        return estimate_cost_usd(model.usage, settings.prices)
+
+    outcomes = run_small_talk(
+        todo,
+        lambda message, evidence: write_reply(
+            message, evidence, model, answer_prompt, settings.temperature
+        ),
+        settings.output_dir,
+        settings.concurrency,
+        over_budget=lambda: cost() >= max_usd,
+    )
+    print("This run:", ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
+    print(f"Gemini cost: ${cost():.2f} (cap ${max_usd:.2f})")
+    records = read_records(settings.output_dir)
+    kept = Counter(r["kind"] for r in records if r["status"] == "kept")
+    print(f"{len(records)} replies: " + ", ".join(f"{k} {v} kept" for k, v in sorted(kept.items())))
+    for record in records:
+        if record["status"] == "dropped":
+            print(f"  dropped {record['id']}: {'; '.join(record['problems'])}")
+    print(f"Records: {settings.output_dir}")
 
 
 def build_sft_evidence() -> None:

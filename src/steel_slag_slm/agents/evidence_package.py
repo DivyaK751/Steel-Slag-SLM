@@ -17,6 +17,11 @@ _REPLY_ONLY = {
 }
 
 
+def reply_evidence(question: str, message_type: str) -> str:
+    """The evidence for a message that gets no search: the reply instruction for its type."""
+    return f"# Question\n{question.strip()}\n\n{_REPLY_ONLY.get(message_type, NO_EVIDENCE)}"
+
+
 def _notes(form: QuestionForm, results: ToolResults, similar: SimilarSlags | None) -> list[str]:
     notes = list(results.notes)
     if similar is not None:
@@ -63,9 +68,9 @@ def build_evidence(
     table_fit, if given, cuts a catalogue lookup to its most relevant rows (a small answer
     model can't read every slag of a broad question, and passages need room too).
     """
-    head = [f"# Question\n{question.strip()}"]
     if plan.reply_only:
-        return "\n\n".join(head + [_REPLY_ONLY.get(form.message_type, NO_EVIDENCE)])
+        return reply_evidence(question, form.message_type)
+    head = [f"# Question\n{question.strip()}"]
     similar = results.similar
     lookup = results.lookup
     notes = _notes(form, results, similar)

@@ -604,6 +604,24 @@ sft_answers:
     output_usd_per_million: 3.75
     cached_input_usd_per_million: 0.075
 
+# Small-talk and off-topic examples (build-small-talk), so the fine-tuned model keeps the
+# chat's one- or two-sentence replies instead of answering "hi" with a cited essay
+sft_small_talk:
+  output_dir: data/interim/sft_small_talk
+  message_prompt_name: generate_small_talk
+  answer_prompt_name: answer_question_slm
+  model: gemini-3.8-flash
+  thinking_level: low
+  temperature: 0.2  # as the chat's answer model
+  # About 5% of the training examples, as in the chat's traffic
+  chat_messages: 60
+  off_topic_messages: 40
+  concurrency: 8
+  max_run_usd: 1
+  prices:
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
+
 sft_dataset:
   qa_dir: data/interim/paper_qa
   general_dir: data/interim/paper_qa_general
