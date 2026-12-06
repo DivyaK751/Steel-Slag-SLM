@@ -26,7 +26,8 @@ class VertexJsonModel:
         self, model: str, thinking_level: str | None = "low", client: genai.Client | None = None
     ) -> None:
         self.model = model
-        self._client = client or genai.Client()  # project and location come from .env
+        # Always Vertex, billed to GOOGLE_CLOUD_PROJECT; project and location come from .env
+        self._client = client or genai.Client(enterprise=True)
         self._thinking = (
             types.ThinkingConfig(thinking_level=types.ThinkingLevel(thinking_level.upper()))
             if thinking_level
