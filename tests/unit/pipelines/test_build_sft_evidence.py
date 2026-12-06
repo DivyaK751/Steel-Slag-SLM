@@ -1,0 +1,100 @@
+import json
+
+from steel_slag_slm.agents.question_form import QuestionForm
+from steel_slag_slm.agents.router import RoutePlan, ToolCall, ToolResults
+from steel_slag_slm.pipelines.build_sft_evidence import (
+    TrainingQuestion,
+    build_record,
+    is_covered,
+    read_knowledge_questions,
+    variant_of,
+    with_key_passages,
+)
+from steel_slag_slm.pipelines.prepare_evidence import PreparedEvidence
+from steel_slag_slm.rag.search import SearchHit
+from steel_slag_slm.schemas import Chunk
+
+KEY = "Ageing was most effective in the first 45 days, after which the values flattened."
+OTHER = "Free lime hydrates to portlandite with a large increase in volume."
+
+
+def _hit(paper: str, text: str, position: int) -> SearchHit:
+    return SearchHit(0.5, Chunk(paper, "text", "Results", text, position))
+
+
+def _question(question_id: str = "W1-k0") -> TrainingQuestion:
+    return TrainingQuestion(question_id, "W1", "Is 45 days of ageing enough?", "apply", "general",
+                            (KEY,))  # fmt: skip
+
+
+def _prepared(hits: list[SearchHit]) -> PreparedEvidence:
+    form = QuestionForm(message_type="question", search_query="ageing EAF slag")
+    plan = RoutePlan((ToolCall("paper_search"),), reply_only=False, profile=None, notes=())
+    evidence = "\n".join(hit.chunk.text for hit in hits)
+    return PreparedEvidence(form, plan, ToolResults(passages=hits), evidence)
+
+
+def _id_with(variant: str) -> str:
+    return next(f"W1-k{i}" for i in range(500) if variant_of(f"W1-k{i}", 20) == variant)
+
+
+def test_a_quote_matches_text_that_lost_its_symbols() -> None:
+    quote = "the monoclinic -polymorph to the orthorhombic -polymorph causes a volume expansion."
+    parsed = "The monoclinic β-polymorph to the orthorhombic γ‑polymorph causes a volume expansion."
+
+    assert is_covered(quote, parsed)
+    assert not is_covered(quote, "Something else entirely about slag cement and its strength.")
+
+
+def test_about_one_question_in_five_loses_its_paper() -> None:
+    variants = [variant_of(f"W{i}-k{j}", 20) for i in range(50) for j in range(20)]
+
+    assert 0.15 < variants.count("paper_out") / len(variants) < 0.25
+
+
+def test_missing_key_passages_are_added_among_the_top_ones() -> None:
+    results = ToolResults(passages=[_hit("W9", OTHER, i) for i in range(3)])
+    candidates = [_hit("W1", "Unrelated methods text about sieves.", 0), _hit("W1", KEY, 7)]
+
+    updated, added = with_key_passages(results, candidates, [KEY], 3, "W1-k0")
+
+    assert added == 1
+    assert len(updated.passages) == 3
+    assert any(hit.chunk.position == 7 for hit in updated.passages)
+
+
+def test_key_in_record_adds_the_passage_the_search_missed() -> None:
+    question = _question(_id_with("key_in"))
+    prepared = _prepared([_hit("W9", OTHER, 0)])
+
+    record = build_record(question, prepared, lambda *_: [_hit("W1", KEY, 3)], 15, 9000, 20)
+
+    assert record["variant"] == "key_in"
+    assert record["found_by_search"] is False
+    assert record["passages_added"] == 1
+    assert record["key_in_evidence"] is True
+    assert "45 days" in record["evidence"]
+
+
+def test_paper_out_record_drops_every_passage_of_its_paper() -> None:
+    question = _question(_id_with("paper_out"))
+    prepared = _prepared([_hit("W1", KEY, 3), _hit("W9", OTHER, 0)])
+
+    record = build_record(question, prepared, lambda *_: [], 15, 9000, 20)
+
+    assert record["variant"] == "paper_out"
+    assert record["found_by_search"] is True
+    assert record["evidence_papers"] == ["W9"]
+    assert record["key_in_evidence"] is False
+
+
+def test_questions_are_read_with_stable_ids(tmp_path) -> None:
+    paper = {"paper_id": "W5", "questions": [
+        {"question": "Why?", "angle": "explain", "scope": "general", "evidence": ["A."]},
+    ]}  # fmt: skip
+    (tmp_path / "W5.json").write_text(json.dumps(paper))
+
+    [question] = read_knowledge_questions(tmp_path)
+
+    assert question.id == "W5-k0"
+    assert question.key_passages == ("A.",)

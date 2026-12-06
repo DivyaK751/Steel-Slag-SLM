@@ -516,6 +516,17 @@ paper_qa_general:
     input_usd_per_million: 0.75
     output_usd_per_million: 3.75
 
+# Step B of the v2 fine-tuning data (build-sft-evidence): each training question through the
+# chat's own reader, router and search, over training papers only (docs: fine-tuning plan)
+sft_evidence:
+  questions_dir: data/interim/knowledge_qa
+  output_dir: data/interim/sft_evidence
+  # One question in five loses its own paper's passages, so the model learns to say what
+  # the evidence does not cover instead of guessing
+  paper_out_percent: 20
+  # Reader calls go over the network while the reranker runs; more than a few only queue
+  concurrency: 4
+
 sft_dataset:
   qa_dir: data/interim/paper_qa
   general_dir: data/interim/paper_qa_general

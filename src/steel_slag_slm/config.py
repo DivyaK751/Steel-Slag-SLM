@@ -254,6 +254,16 @@ class PaperQaGeneralSettings(AgentSettings):
     max_run_usd: float | None = None
 
 
+class SftEvidenceSettings(BaseModel):
+    """Step B of the v2 fine-tuning data: training questions through the chat's retrieval."""
+
+    questions_dir: Path  # knowledge_qa.output_dir: one JSON file of questions per paper
+    output_dir: Path  # one JSONL file of evidence records per paper
+    # Questions whose own paper is removed from the evidence, to teach "not covered" answers
+    paper_out_percent: int = Field(ge=0, le=100)
+    concurrency: int = Field(ge=1)  # questions in flight: reader calls wait on the network
+
+
 class SftDatasetSettings(BaseModel):
     """How the Q&A pairs written from papers become chat examples for fine-tuning."""
 
@@ -727,6 +737,13 @@ def load_paper_qa_settings(
     """
     section = _agent_section(_read_base_config(config_path), section_name)
     return PaperQaSettings(**{**section, "output_dir": PROJECT_ROOT / section["output_dir"]})
+
+
+def load_sft_evidence_settings(config_path: Path = BASE_CONFIG_PATH) -> SftEvidenceSettings:
+    """Build step B's settings; both folders are under the project."""
+    section = _read_base_config(config_path)["sft_evidence"]
+    folders = {key: PROJECT_ROOT / section[key] for key in ("questions_dir", "output_dir")}
+    return SftEvidenceSettings(**{**section, **folders})
 
 
 def load_sft_dataset_settings(config_path: Path = BASE_CONFIG_PATH) -> SftDatasetSettings:
