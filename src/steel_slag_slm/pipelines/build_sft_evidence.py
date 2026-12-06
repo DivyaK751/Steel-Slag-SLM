@@ -6,7 +6,8 @@ searched over training papers only. Then:
   search missed them, that paper's best-matching passages replace the lowest-ranked ones.
 - "paper_out" (paper_out_percent of them): every passage and table slag of the question's
   own paper is removed, so the answer has to say what the evidence does not cover.
-Table values are kept to max_table_chars, as the fine-tuned model will get them.
+Tables are cut to their most relevant rows and the evidence is given more room
+(sft_evidence settings), as the fine-tuned model will get them when served.
 Whether the search itself found the key passages is kept too: it measures retrieval.
 """
 
@@ -24,6 +25,7 @@ from typing import Any, Literal
 
 from steel_slag_slm.agents.evidence_package import build_evidence
 from steel_slag_slm.agents.router import ToolResults
+from steel_slag_slm.agents.table_fit import TableFit
 from steel_slag_slm.config import QuestionRoutingSettings, SftEvidenceSettings
 from steel_slag_slm.pipelines.prepare_evidence import PreparedEvidence
 from steel_slag_slm.rag.search import SearchHit
@@ -34,6 +36,8 @@ Variant = Literal["key_in", "paper_out"]
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+")
 _MIN_SENTENCE_CHARS = 30  # shorter pieces ("Table 2.") match by chance
 _INSERT_WITHIN = 5  # inserted passages go among the top ones, so the length cut never drops them
+_TABLE_QUOTE = re.compile(r"^Table \S+ reports:?")  # step A's way of quoting a table
+_NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _WHOLE_PAPER = 1_000_000  # top_k that returns every chunk of a paper (the reranker scores all)
 
 
@@ -88,9 +92,22 @@ def is_covered(passage: str, text: str) -> bool:
     return 2 * sum(sentence in target for sentence in sentences) >= len(sentences)
 
 
+def _numbers(text: str) -> set[float]:
+    return {float(number) for number in _NUMBER.findall(text)}
+
+
+def holds(passage: str, text: str) -> bool:
+    """Whether text covers the passage: half its sentences or, for a table read out as a
+    sentence ("Table 3 reports: ..."), which no chunk holds word for word, all its numbers."""
+    if table := _TABLE_QUOTE.match(passage):
+        numbers = _numbers(passage[table.end() :])
+        return bool(numbers) and numbers <= _numbers(text)
+    return is_covered(passage, text)
+
+
 def missing_passages(passages: Iterable[str], text: str) -> list[str]:
     """The passages that text does not cover."""
-    return [passage for passage in passages if not is_covered(passage, text)]
+    return [passage for passage in passages if not holds(passage, text)]
 
 
 def _bucket(question_id: str) -> int:
@@ -140,13 +157,15 @@ def with_key_passages(
     top_k: int,
     question_id: str,
 ) -> tuple[ToolResults, int, int]:
-    """Put the candidates that hold the missing passages among the top passages.
+    """Put the chunks that hold the missing passages among the top passages.
 
-    candidates are all of the question's own paper's chunks, best first. A passage no chunk
-    holds (its quote lost words in parsing) is counted as unmatched; if none is held, the
-    best candidate stands in. The lowest-ranked passages make room, so there are still at
-    most top_k, and the added ones end within the top few, so the length cut keeps them.
-    Returns the results, how many passages were added and how many were unmatched.
+    missing are the key passages the evidence lacks, either because the search missed them
+    or because the length cut dropped them; candidates are all of the question's own paper's
+    chunks, best first. The chunks that hold them move up, or are added if the search didn't
+    return them, ending within the top few so the length cut keeps them; the lowest-ranked
+    passages make room, so there are still at most top_k. A passage no chunk holds (its
+    quote lost words in parsing) is unmatched; if none is held, the best candidate stands in.
+    Returns the results, how many passages were placed and how many were unmatched.
     """
     chosen: list[SearchHit] = []
     unmatched = 0
@@ -156,14 +175,14 @@ def with_key_passages(
         chosen += [hit for hit in hits if hit not in chosen]
     if not chosen and candidates:
         chosen = [candidates[0]]
-    present = {(hit.chunk.paper_id, hit.chunk.position) for hit in results.passages}
-    added = [hit for hit in chosen if (hit.chunk.paper_id, hit.chunk.position) not in present]
-    if not added:
+    if not chosen:
         return results, 0, unmatched
-    kept = results.passages[: max(top_k - len(added), 0)]
-    room = max(min(len(kept), _INSERT_WITHIN - len(added)), 0)
+    placed = {(hit.chunk.paper_id, hit.chunk.position) for hit in chosen}
+    others = [h for h in results.passages if (h.chunk.paper_id, h.chunk.position) not in placed]
+    kept = others[: max(top_k - len(chosen), 0)]
+    room = max(min(len(kept), _INSERT_WITHIN - len(chosen)), 0)
     at = _bucket(question_id) % (room + 1)  # varied, not always first
-    return replace(results, passages=kept[:at] + added + kept[at:]), len(added), unmatched
+    return replace(results, passages=kept[:at] + chosen + kept[at:]), len(chosen), unmatched
 
 
 def build_record(
@@ -173,7 +192,7 @@ def build_record(
     top_k: int,
     max_chars: int,
     paper_out_percent: int,
-    max_table_chars: int | None = None,
+    table_fit: TableFit | None = None,
 ) -> dict[str, Any]:
     """The training input for one question: its evidence and how it was made."""
     record: dict[str, Any] = {
@@ -190,10 +209,10 @@ def build_record(
 
     def package(results: ToolResults) -> str:
         return build_evidence(
-            question.question, prepared.plan, prepared.form, results, max_chars, max_table_chars
+            question.question, prepared.plan, prepared.form, results, max_chars, table_fit
         )
 
-    searched = package(prepared.results)  # what the search alone gives, tables capped
+    searched = package(prepared.results)  # what the search alone gives, after the cuts
     found = not missing_passages(question.key_passages, searched)
     variant = variant_of(question.id, paper_out_percent)
     results, added, unmatched = prepared.results, 0, 0
@@ -215,7 +234,7 @@ def build_record(
         "status": "ok",
         "variant": variant,
         "found_by_search": found,
-        "passages_added": added,
+        "passages_added": added,  # key chunks added or moved up
         "key_unmatched": unmatched,  # key passages no chunk of the paper holds
         "key_in_evidence": not missing_passages(question.key_passages, evidence),
         "evidence_papers": sorted({hit.chunk.paper_id for hit in results.passages}),
@@ -273,6 +292,7 @@ def run_sft_evidence(
     search_paper: Callable[[str, str, int], list[SearchHit]],
     routing: QuestionRoutingSettings,
     settings: SftEvidenceSettings,
+    table_fit: TableFit | None = None,
     over_budget: Callable[[], bool] = lambda: False,
 ) -> Counter[str]:
     """Build and append each question's record to <output_dir>/<paper_id>.jsonl.
@@ -295,9 +315,9 @@ def run_sft_evidence(
                 prepare(question.question),
                 search_paper,
                 routing.search_top_k,
-                routing.evidence_max_chars,
+                settings.evidence_max_chars,
                 settings.paper_out_percent,
-                settings.max_table_chars,
+                table_fit,
             )
         except Exception:  # one failed question must not stop hours of work
             logger.exception("Evidence failed for %s; a rerun retries it", question.id)

@@ -264,7 +264,7 @@ def _cite(citation: Citation | None, source_id: str) -> str:
     return ". ".join(parts)
 
 
-def _format_row(slag: SlagEvidence, row: SheetRow) -> str:
+def format_row(slag: SlagEvidence, row: SheetRow) -> str:
     """One row as "[S1 EXP-0004 / Mix 20%] Header: value; ... (p. 6)"."""
     ids = " / ".join(part for part in (row.experiment_id, row.mix_id) if part)
     cells = "; ".join(f"{header}: {value}" for header, value in row.values.items())
@@ -310,6 +310,6 @@ def render_evidence(lookup: SlagLookup) -> str:
             )
         for slag in lookup.slags:
             lines += [
-                _format_row(slag, row) for row in slag.rows_by_sheet.get(sheet_table.sheet, [])
+                format_row(slag, row) for row in slag.rows_by_sheet.get(sheet_table.sheet, [])
             ]
     return "\n".join(lines)

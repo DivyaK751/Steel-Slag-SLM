@@ -33,7 +33,7 @@ from steel_slag_slm.pipelines.prepare_evidence import (
     prepare_evidence,
 )
 from steel_slag_slm.rag.embeddings import Embedder
-from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
+from steel_slag_slm.rag.retrieval import CrossEncoderScorer, PassageScorer, TwoStageRetriever
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.schemas import PaperCitation
 
@@ -104,6 +104,7 @@ class Retrieval:
     routing: QuestionRoutingSettings
     examples: ExamplePicker
     retriever: TwoStageRetriever
+    scorer: PassageScorer  # the retriever's reranker, also used to rank table rows
     paper_citations: PaperCitations
 
 
@@ -127,10 +128,11 @@ def build_retrieval(
     )
     if keep_paper is not None:
         store.remove_papers({paper for paper in store.paper_ids if not keep_paper(paper)})
+    scorer = CrossEncoderScorer(embedding.reranker)
     retriever = TwoStageRetriever(
         store,
         encoder,
-        CrossEncoderScorer(embedding.reranker),
+        scorer,
         embedding.query_prefix,
         embedding.top_papers,
         embedding.candidates,
@@ -163,6 +165,7 @@ def build_retrieval(
         routing=routing,
         examples=ExamplePicker(load_examples(routing.examples_name), routing.examples_k, encoder),
         retriever=retriever,
+        scorer=scorer,
         paper_citations=paper_citations,
     )
 

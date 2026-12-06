@@ -524,10 +524,15 @@ sft_evidence:
   # One question in five loses its own paper's passages, so the model learns to say what
   # the evidence does not cover instead of guessing
   paper_out_percent: 20
-  # A broad question can match hundreds of catalogue slags (180,000 characters of table),
-  # which pushed every passage out of question_routing.evidence_max_chars. Tables get at most
-  # this much, slags from the passages' papers first, and the passages the rest
-  max_table_chars: 5000
+  # The fine-tuned model's evidence, served the same way (docs/sft_v2_notes.md). The chat's
+  # 12,000 characters (question_routing) left too little room once a table was in; this is
+  # about 5,000 tokens, well within Qwen3-8B's 32k
+  evidence_max_chars: 20000
+  # A broad question can match hundreds of catalogue slags (180,000 characters of table).
+  # The table keeps its most relevant rows within this much, the passages get the rest
+  max_table_chars: 8000
+  # Rows the reranker orders per question; BM25 picks them from all of the table's rows
+  table_rows_scored: 200
   # Questions in flight. Keep 1 on a Mac: two threads on Apple's GPU (mps) crash the reranker
   # ("A command encoder is already encoding"), and the reranker is the slow part anyway
   concurrency: 1

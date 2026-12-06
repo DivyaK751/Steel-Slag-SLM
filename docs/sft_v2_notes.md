@@ -81,3 +81,38 @@ against a 12,000 limit, and the key passages were in only 8 of 47 key_in records
 - Search hit rate in this run: 27% of questions had all their key passages found by the
   chat's own search (recall 36%, compare 25%). This is strict, since every key passage
   must be present. It's still a weak spot of the team's retrieval worth reporting.
+
+**Third 3-paper run, with whole-paper matching.** The key passages were in 25 of 40 key_in
+records. The 15 failures had three causes:
+
+- **10: one slag filled the evidence.** Paper W1525329850 tested 11 samples in dozens of
+  durability experiments, so its one slag had about 11,000 characters of rows. The cap
+  always kept at least one whole slag, which left no room for passages.
+- **About 3: the search found the key chunk but ranked it low.** The length cut then
+  dropped it, and step B treated it as "already there".
+- **3: quotes not in the paper's text.** These are paraphrased quotes, or step A's "Table N
+  reports: ..." sentences, which turn a table into prose.
+
+**Fix: more room, and relevant rows instead of whole slags.**
+
+- **More room.** The fine-tuned model's evidence goes from 12,000 to 20,000 characters
+  (about 5,000 tokens, well inside Qwen3-8B's 32k), of which the table may take 8,000. A
+  bigger budget alone would mostly fill up with irrelevant rows, which hurts small models.
+- **Rows ranked by relevance** (`agents/table_fit.py`, `rag/row_ranking.py`).
+  - Every table row is ranked against the question the same way passages are: BM25 picks
+    200 and the reranker orders them. The table keeps the best rows that fit.
+  - So a steam-test question gets the steam-test rows, not 30 autoclave rows.
+  - It costs only reranker time on the GPU, no Gemini.
+  - Summary ranges still cover every matching slag, and a note says how many rows are
+    shown.
+- **Not done: a more compact table layout** (column names once instead of in every row).
+  It would save only about 20% and would change what the model reads. Ranking does most of
+  the work.
+- **Key chunks the length cut dropped now move up** to the top passages; before, only
+  missing chunks were added.
+- **"Table N reports:" quotes count as present when all their numbers are in the
+  evidence.** No chunk holds them word for word. Verbatim table rows ("| 1 | 33.22 | ...")
+  are matched as text, as before.
+- **Serving and training** must match:
+  - qwen3-8b-slag is served with `evidence_max_chars` 20,000 and the same table ranking.
+  - Step E's `max_length` must rise from v1's 2,048 to about 9,000 tokens.

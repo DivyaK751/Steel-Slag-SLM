@@ -7,6 +7,7 @@ from steel_slag_slm.pipelines.build_sft_evidence import (
     TrainingQuestion,
     build_record,
     covering_hits,
+    holds,
     is_covered,
     read_knowledge_questions,
     variant_of,
@@ -127,3 +128,21 @@ def test_a_passage_split_across_two_chunks_is_found_in_both() -> None:
 
     assert [hit.chunk.position for hit in hits] == [4]  # half the sentences are enough
     assert covering_hits("A quote the paper's text never had, about nothing.", candidates) == []
+
+
+def test_a_key_chunk_the_length_cut_dropped_moves_up() -> None:
+    results = ToolResults(passages=[_hit("W9", OTHER, i) for i in range(9)] + [_hit("W1", KEY, 7)])
+
+    updated, placed, _ = with_key_passages(results, [_hit("W1", KEY, 7)], [KEY], 10, "W1-k0")
+
+    assert placed == 1 and len(updated.passages) == 10
+    assert [h.chunk.position for h in updated.passages].index(7) < 5
+
+
+def test_a_table_read_out_as_a_sentence_is_held_by_its_numbers() -> None:
+    quote = (
+        "Table 1 reports: EHAE1 / 0-6 mm has Free MgO (%) of 0.90 at 0 days and 0.30 at 45 days."
+    )
+
+    assert holds(quote, "- [S1] Free_MgO_pct: 0.9 (0 d); 0.3 (45 d); size 0-6 mm")
+    assert not holds(quote, "- [S1] Free_MgO_pct: 0.9 (0 d)")

@@ -8,7 +8,7 @@ import os
 import re
 import subprocess
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
@@ -25,6 +25,7 @@ from steel_slag_slm.agents.paper_qa_writer import build_paper_qa_agent, build_qa
 from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
+from steel_slag_slm.agents.table_fit import TableFit
 from steel_slag_slm.config import (
     RETRIEVAL_EVAL_PATH,
     AnswerSettings,
@@ -150,6 +151,7 @@ from steel_slag_slm.pipelines.search_index import run_search
 from steel_slag_slm.pipelines.sync_registry import run_registry_sync
 from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
+from steel_slag_slm.rag.row_ranking import rank_texts
 from steel_slag_slm.rag.similar_slags import SlagProfile
 from steel_slag_slm.rag.token_budget import load_token_budget
 from steel_slag_slm.schemas import ChunkKind, ExtractionRun, KnowledgeQuestionSet, PaperQuestionSet
@@ -875,12 +877,16 @@ def build_sft_evidence() -> None:
         def cost() -> float:
             return estimate_cost_usd(reader.usage, settings.prices)
 
+        def rank_rows(question: str, rows: Sequence[str]) -> list[int]:
+            return rank_texts(question, rows, retrieval.scorer, settings.table_rows_scored)
+
         outcomes = run_sft_evidence(
             todo,
             prepare,
             lambda query, paper, top_k: retrieval.retriever.search(query, top_k, paper),
             retrieval.routing,
             settings,
+            TableFit(settings.max_table_chars, rank_rows),
             over_budget=lambda: cost() >= settings.max_run_usd,
         )
         print("This run:", ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))

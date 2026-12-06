@@ -4,19 +4,11 @@ Order: what to keep in mind, how well the similar slags match, table values with
 sources, then paper passages. Every item names where it came from, so the answer can cite it.
 """
 
-from collections.abc import Collection, Sequence
-from dataclasses import replace
-
 from steel_slag_slm.agents.question_form import QuestionForm
 from steel_slag_slm.agents.router import RoutePlan, ToolResults
+from steel_slag_slm.agents.table_fit import TableFit, fit_lookup, table_note
 from steel_slag_slm.rag.similar_slags import SimilarSlags
-from steel_slag_slm.rag.slag_lookup import (
-    ColumnSummary,
-    SlagEvidence,
-    SlagLookup,
-    lookup_of,
-    render_evidence,
-)
+from steel_slag_slm.rag.slag_lookup import render_evidence
 
 NO_EVIDENCE = "No evidence was found in the extraction tables or the papers for this question."
 _REPLY_ONLY = {
@@ -57,52 +49,19 @@ def _passages(results: ToolResults) -> list[str]:
     return lines
 
 
-def _citing_only(summaries: Sequence[ColumnSummary], labels: set[str]) -> list[ColumnSummary]:
-    """The summaries with their sources cut to the slags shown (a source starts with its label)."""
-    return [
-        replace(summary, sources=tuple(s for s in summary.sources if s.split(" ")[0] in labels))
-        for summary in summaries
-    ]
-
-
-def fit_lookup(lookup: SlagLookup, max_chars: int, first_papers: Collection[str]) -> SlagLookup:
-    """The table cut to max_chars: summary ranges over every slag, rows for the slags that fit.
-
-    Summaries take at most half of max_chars (the first columns, if not all fit) and cite only
-    the slags shown. Rows go to slags from first_papers (the papers the passages come from)
-    first, then the rest in order, relabelled from S1; at least one slag is shown.
-    """
-    ordered = sorted(lookup.slags, key=lambda slag: slag.entry.source_id not in first_papers)
-    every = lookup_of(ordered)  # summaries over all slags, labels in the order shown
-
-    def shown(slags: Sequence[SlagEvidence], summaries: Sequence[ColumnSummary]) -> SlagLookup:
-        labels = {slag.label for slag in slags}
-        return SlagLookup(list(slags), _citing_only(summaries, labels), every.sheets_without_data)
-
-    summaries = every.summaries
-    while summaries and len(render_evidence(shown([], summaries))) > max_chars // 2:
-        summaries = summaries[:-1]
-    kept = every.slags[:1]
-    for slag in every.slags[1:]:
-        if len(render_evidence(shown([*kept, slag], summaries))) > max_chars:
-            break
-        kept.append(slag)
-    return shown(kept, summaries)
-
-
 def build_evidence(
     question: str,
     plan: RoutePlan,
     form: QuestionForm,
     results: ToolResults,
     max_chars: int,
-    max_table_chars: int | None = None,
+    table_fit: TableFit | None = None,
 ) -> str:
     """The evidence text for one message, cut to max_chars by dropping the last passages.
 
     Table values come before passages and are never cut, since they carry the numbers;
-    max_table_chars, if given, keeps a catalogue lookup to the slags that fit in it (a small
-    answer model can't read every slag of a broad question, and passages need room too).
+    table_fit, if given, cuts a catalogue lookup to its most relevant rows (a small answer
+    model can't read every slag of a broad question, and passages need room too).
     """
     head = [f"# Question\n{question.strip()}"]
     if plan.reply_only:
@@ -110,20 +69,10 @@ def build_evidence(
     similar = results.similar
     lookup = results.lookup
     notes = _notes(form, results, similar)
-    if lookup is not None and lookup.slags and similar is None and max_table_chars is not None:
-        passage_papers = {hit.chunk.paper_id for hit in results.passages}
-        shown = fit_lookup(lookup, max_table_chars, passage_papers)
-        if len(shown.slags) < len(lookup.slags):
-            ranges = (
-                f"the summary ranges cover all {len(lookup.slags)}"
-                if len(shown.summaries) == len(lookup.summaries)
-                else f"summary ranges over all of them are given for {len(shown.summaries)} "
-                f"of {len(lookup.summaries)} columns"
-            )
-            notes.append(
-                f"Table rows are shown for {len(shown.slags)} of the {len(lookup.slags)} "
-                f"slags that match the question; {ranges}"
-            )
+    if lookup is not None and lookup.slags and similar is None and table_fit is not None:
+        shown = fit_lookup(lookup, question, table_fit)
+        if (note := table_note(lookup, shown)) is not None:
+            notes.append(note)
         lookup = shown
     if notes:
         head.append("## Keep in mind\n" + "\n".join(f"- {note}" for note in notes))

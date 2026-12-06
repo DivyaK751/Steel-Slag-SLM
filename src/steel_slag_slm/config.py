@@ -261,8 +261,11 @@ class SftEvidenceSettings(BaseModel):
     output_dir: Path  # one JSONL file of evidence records per paper
     # Questions whose own paper is removed from the evidence, to teach "not covered" answers
     paper_out_percent: int = Field(ge=0, le=100)
-    # Longest table text in the evidence: the fine-tuned model is served with the same cap
+    # The fine-tuned model's evidence, as it is served: its longest text, the longest table
+    # text in it, and how many table rows the reranker orders (BM25 picks them)
+    evidence_max_chars: int = Field(gt=0)
     max_table_chars: int = Field(gt=0)
+    table_rows_scored: int = Field(gt=0)
     concurrency: int = Field(ge=1)  # questions in flight: reader calls wait on the network
     reader_model: str  # Gemini on Vertex, billed to GOOGLE_CLOUD_PROJECT (no gateway needed)
     reader_thinking_level: str | None = None
