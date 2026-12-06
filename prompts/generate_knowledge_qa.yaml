@@ -1,5 +1,5 @@
 name: generate_knowledge_qa
-version: 2
+version: 3
 description: Pick one steel slag paper's key facts and ask about each from several angles, with the passages that answer each question, as the questions of the fine-tuning data.
 variables: [paper_id, paper_title, paper_text, figures, max_questions]
 
@@ -86,14 +86,17 @@ instruction: |
   HOW TO WRITE A QUESTION
   - Ask it as a user would, without the paper open. Never write "this study", "the
     authors", "the paper", never name researchers, and never refer to tables, figures,
-    sections or equations.
+    sections or equations. Never point at the paper's set-up either ("the two slags",
+    "the testing program", "the trials"): describe it ("two EAF slags immersed in water
+    for 14 days").
   - Never use the paper's labels for its samples, mixes or formulas ("S3", "EAFS1",
     "Slag 1"), in the question or the answer. Describe the sample instead.
   - Name what a search needs to find the answer: the slag type (BOF, EAF, ladle...), the
     treatment or use, and the property ("free MgO of EAF slag after wet-dry ageing"), not
     "this slag" or "the material".
-  - Vary the wording as real users do: some short and plain ("Is 45 days of ageing enough
-    for EAF slag?"), some technical, some from a producer's or engineer's point of view.
+  - Vary the wording as real users type into a chat: about a third short and plain, under
+    15 words ("Is 45 days of ageing enough for EAF slag?"), the rest technical or from a
+    producer's or engineer's point of view.
   - One question at a time, under about 40 words. No bare yes/no questions about a fact
     ("Does EAF slag contain MgO?"); a question about a decision ("Should I...", "Is 45 days
     enough...") is fine, since its answer explains why.
