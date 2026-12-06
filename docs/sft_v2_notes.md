@@ -64,3 +64,20 @@ against a 12,000 limit, and the key passages were in only 8 of 47 key_in records
   goes into the per-model hook for qwen3-8b-slag.
 - The 12% "search found the key passages" figure from that run was meaningless, because
   no passages survived. Rerun step B before judging search quality.
+
+**Second 3-paper run, with the table cap.** The median evidence was 11,524 characters, and
+11 records were paper_out. But the key passages were in only 18 of 40 key_in records.
+
+- **Cause 1.** Key passages were looked for among only the 15 best-ranked chunks of the
+  question's own paper, out of 50 to 100. The reranker already scores every chunk of the
+  paper, so step B now looks at all of them, at no extra cost.
+- **Cause 2.** A key passage split across two chunks was never matched, because each chunk
+  had to hold half of it alone. Matching now goes by sentence, across chunks.
+- Added passages end within the top 5, so adding several can't push them past the length
+  cut.
+- Records now carry `key_unmatched`: key passages that no chunk of the paper holds,
+  because the quote lost symbols or words in parsing. About 12% of step A's quotes were
+  like this.
+- Search hit rate in this run: 27% of questions had all their key passages found by the
+  chat's own search (recall 36%, compare 25%). This is strict, since every key passage
+  must be present. It's still a weak spot of the team's retrieval worth reporting.

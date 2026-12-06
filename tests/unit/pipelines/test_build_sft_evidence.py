@@ -6,6 +6,7 @@ from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry
 from steel_slag_slm.pipelines.build_sft_evidence import (
     TrainingQuestion,
     build_record,
+    covering_hits,
     is_covered,
     read_knowledge_questions,
     variant_of,
@@ -59,9 +60,9 @@ def test_missing_key_passages_are_added_among_the_top_ones() -> None:
     results = ToolResults(passages=[_hit("W9", OTHER, i) for i in range(3)])
     candidates = [_hit("W1", "Unrelated methods text about sieves.", 0), _hit("W1", KEY, 7)]
 
-    updated, added = with_key_passages(results, candidates, [KEY], 3, "W1-k0")
+    updated, added, unmatched = with_key_passages(results, candidates, [KEY], 3, "W1-k0")
 
-    assert added == 1
+    assert (added, unmatched) == (1, 0)
     assert len(updated.passages) == 3
     assert any(hit.chunk.position == 7 for hit in updated.passages)
 
@@ -114,3 +115,15 @@ def test_paper_out_drops_the_papers_table_slags_too() -> None:
 
     assert dropped is not None and dropped.lookup is not None
     assert [(s.label, s.entry.source_id) for s in dropped.lookup.slags] == [("S1", "W9")]
+
+
+def test_a_passage_split_across_two_chunks_is_found_in_both() -> None:
+    first = "Free lime hydrates to portlandite with a large increase in volume."
+    second = "Ageing was most effective in the first 45 days, after which the values flattened."
+    candidates = [_hit("W1", "Unrelated methods text.", 0), _hit("W1", "... " + first, 4),
+                  _hit("W1", second + " Next part.", 5)]  # fmt: skip
+
+    hits = covering_hits(f"{first} {second}", candidates)
+
+    assert [hit.chunk.position for hit in hits] == [4]  # half the sentences are enough
+    assert covering_hits("A quote the paper's text never had, about nothing.", candidates) == []

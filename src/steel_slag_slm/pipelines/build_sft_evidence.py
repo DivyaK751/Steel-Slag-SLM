@@ -34,6 +34,7 @@ Variant = Literal["key_in", "paper_out"]
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+")
 _MIN_SENTENCE_CHARS = 30  # shorter pieces ("Table 2.") match by chance
 _INSERT_WITHIN = 5  # inserted passages go among the top ones, so the length cut never drops them
+_WHOLE_PAPER = 1_000_000  # top_k that returns every chunk of a paper (the reranker scores all)
 
 
 @dataclass(frozen=True, slots=True)
@@ -115,30 +116,54 @@ def without_paper(results: ToolResults, paper_id: str) -> ToolResults | None:
     return replace(results, passages=kept, lookup=lookup)
 
 
+def covering_hits(passage: str, candidates: Sequence[SearchHit]) -> list[SearchHit]:
+    """The best-ranked candidates that together hold at least half of the passage's sentences
+    (a passage can span two chunks); empty if all of them together can't."""
+    sentences = _sentences(passage)
+    left = set(range(len(sentences)))
+    chosen = []
+    for hit in candidates:
+        text = normalized(hit.chunk.text)
+        held = {i for i in left if sentences[i] in text}
+        if held:
+            chosen.append(hit)
+            left -= held
+        if 2 * (len(sentences) - len(left)) >= len(sentences):
+            return chosen
+    return []
+
+
 def with_key_passages(
     results: ToolResults,
     candidates: Sequence[SearchHit],
     missing: Sequence[str],
     top_k: int,
     question_id: str,
-) -> tuple[ToolResults, int]:
-    """Put the candidates that cover the missing passages among the top passages.
+) -> tuple[ToolResults, int, int]:
+    """Put the candidates that hold the missing passages among the top passages.
 
-    candidates are the question's own paper's passages, best first; if none covers a
-    missing passage (a parse error in the quote), the best one stands in. The lowest-ranked
-    passages make room, so there are still at most top_k. Returns the results and how many
-    passages were added.
+    candidates are all of the question's own paper's chunks, best first. A passage no chunk
+    holds (its quote lost words in parsing) is counted as unmatched; if none is held, the
+    best candidate stands in. The lowest-ranked passages make room, so there are still at
+    most top_k, and the added ones end within the top few, so the length cut keeps them.
+    Returns the results, how many passages were added and how many were unmatched.
     """
-    chosen = [hit for hit in candidates if any(is_covered(p, hit.chunk.text) for p in missing)]
+    chosen: list[SearchHit] = []
+    unmatched = 0
+    for passage in missing:
+        hits = covering_hits(passage, candidates)
+        unmatched += not hits
+        chosen += [hit for hit in hits if hit not in chosen]
     if not chosen and candidates:
         chosen = [candidates[0]]
     present = {(hit.chunk.paper_id, hit.chunk.position) for hit in results.passages}
     added = [hit for hit in chosen if (hit.chunk.paper_id, hit.chunk.position) not in present]
     if not added:
-        return results, 0
+        return results, 0, unmatched
     kept = results.passages[: max(top_k - len(added), 0)]
-    at = _bucket(question_id) % (min(len(kept), _INSERT_WITHIN) + 1)  # varied, not always first
-    return replace(results, passages=kept[:at] + added + kept[at:]), len(added)
+    room = max(min(len(kept), _INSERT_WITHIN - len(added)), 0)
+    at = _bucket(question_id) % (room + 1)  # varied, not always first
+    return replace(results, passages=kept[:at] + added + kept[at:]), len(added), unmatched
 
 
 def build_record(
@@ -171,7 +196,7 @@ def build_record(
     searched = package(prepared.results)  # what the search alone gives, tables capped
     found = not missing_passages(question.key_passages, searched)
     variant = variant_of(question.id, paper_out_percent)
-    results, added = prepared.results, 0
+    results, added, unmatched = prepared.results, 0, 0
     if variant == "paper_out":
         dropped = without_paper(results, question.paper_id)
         if dropped is None:
@@ -179,9 +204,11 @@ def build_record(
         else:
             results = dropped
     if variant == "key_in" and not found:
-        candidates = search_paper(question.question, question.paper_id, top_k)
+        candidates = search_paper(question.question, question.paper_id, _WHOLE_PAPER)
         missing = missing_passages(question.key_passages, searched)
-        results, added = with_key_passages(results, candidates, missing, top_k, question.id)
+        results, added, unmatched = with_key_passages(
+            results, candidates, missing, top_k, question.id
+        )
     changed = results is not prepared.results
     evidence = package(results) if changed else searched
     return record | {
@@ -189,6 +216,7 @@ def build_record(
         "variant": variant,
         "found_by_search": found,
         "passages_added": added,
+        "key_unmatched": unmatched,  # key passages no chunk of the paper holds
         "key_in_evidence": not missing_passages(question.key_passages, evidence),
         "evidence_papers": sorted({hit.chunk.paper_id for hit in results.passages}),
         "evidence": evidence,
@@ -219,9 +247,10 @@ def summarize(records: Sequence[dict[str, Any]]) -> list[str]:
         group = [r for r in ok if r["variant"] == variant]
         with_key = sum(r["key_in_evidence"] for r in group)
         added = sum(r["passages_added"] > 0 for r in group)
+        unmatched = sum(r.get("key_unmatched", 0) > 0 for r in group)
         lines.append(
             f"{variant}: {len(group)}, key passages in the evidence {with_key}, "
-            f"passages added {added}"
+            f"passages added {added}, quote not found in the paper's text {unmatched}"
         )
     chars = sorted(len(r["evidence"]) for r in ok)
     lines.append(f"evidence length: median {chars[len(chars) // 2]} characters")
