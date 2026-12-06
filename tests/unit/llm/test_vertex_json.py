@@ -43,3 +43,20 @@ def test_an_answer_that_is_not_an_object_is_an_error() -> None:
 
     with pytest.raises(ValueError, match="not an object"):
         model.complete_json("system", "user", {"type": "object"})
+
+
+def test_a_text_answer_is_returned_without_json() -> None:
+    model, models = _model("  The answer [P1].\n")
+
+    answer = model.complete_text("system", "user", temperature=0.2)
+
+    assert answer == "The answer [P1]."
+    assert models.calls[0]["config"].temperature == 0.2
+    assert model.usage.input_tokens == 100
+
+
+def test_an_empty_text_answer_is_an_error() -> None:
+    model, _ = _model("")
+
+    with pytest.raises(ValueError, match="empty"):
+        model.complete_text("system", "user")

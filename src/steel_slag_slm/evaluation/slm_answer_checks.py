@@ -1,0 +1,95 @@
+"""Check an answer against answer_question_slm's rules, from its text and evidence alone.
+
+Used on Gemini's fine-tuning answers (step C), and later on the fine-tuned model's own.
+Checks that code can settle: labels, the confidence line, the background paragraph. Whether
+each claim matches its source is left to a judge model; numbers missing from the evidence
+are listed for it, since a calculation or comparison may rightly produce new ones.
+"""
+
+import re
+from dataclasses import dataclass, field
+
+from steel_slag_slm.agents.answer_writer import cited_labels, defined_labels
+from steel_slag_slm.data.paper_qa_pairs import has_standalone_numbers, unbacked_numbers
+
+BACKGROUND_START = "General background (not from the sources):"
+_LABEL = re.compile(r"\b[SP]\d+\b")
+# A bracket that starts with a label: "[S1]", "[S1, P2]", "[S1 EXP-0004 / Mix 20%]"
+_LABEL_BRACKET = re.compile(r"\[\s*[SP]\d+\b[^\[\]]*\]")
+_CONFIDENCE = re.compile(r"^\**Confidence:?\**\s*(high|medium|low)\s*[-–—:]+\s*(\S.*)$", re.I)
+# Where the evidence names each label's paper: "[S1] W123 MAT-0002 ..." and "(W123, text)"
+_SLAG_PAPER = re.compile(r"^\[(S\d+)\] (W\d+)\b", re.M)
+_PASSAGE_PAPER = re.compile(r"^\[(P\d+)\] .*\((W\d+), \w+\)\s*$", re.M)
+_MIN_WORDS = 10
+
+
+@dataclass(frozen=True, slots=True)
+class AnswerChecks:
+    """What the checks found; problems are the ones that rule an answer out."""
+
+    unknown_labels: list[str] = field(default_factory=list)  # cited, never defined
+    unbacked_numbers: list[str] = field(default_factory=list)  # for the judge to verify
+    confidence: str | None = None  # high, medium or low; None when the line is missing
+    cited_papers: int = 0
+    background_has_values: bool = False  # numbers or labels in the background paragraph
+    word_count: int = 0
+
+    @property
+    def problems(self) -> list[str]:
+        """Rule breaks that make the answer unusable as a training target."""
+        found = []
+        if self.unknown_labels:
+            found.append(f"cites labels not in the evidence: {', '.join(self.unknown_labels)}")
+        if self.confidence is None:
+            found.append('no "Confidence: <high, medium or low> - <reason>" line at the end')
+        elif self.confidence == "high" and self.cited_papers < 2:
+            found.append("confidence is high, but the answer cites fewer than two papers")
+        if self.background_has_values:
+            found.append("the general background paragraph holds numbers or labels")
+        if self.word_count < _MIN_WORDS:
+            found.append("the answer is too short to be useful")
+        return found
+
+
+def tidy_answer(answer: str) -> str:
+    """Write every label bracket as bare labels ("[S1 EXP-4 / Mix]" -> "[S1]", "[S1, P2]" ->
+    "[S1][P2]") and the confidence line with a plain " - ", as the prompt asks."""
+    text = _LABEL_BRACKET.sub(lambda m: "".join(f"[{x}]" for x in _LABEL.findall(m[0])), answer)
+    lines = text.rstrip().split("\n")
+    if match := _CONFIDENCE.match(lines[-1].strip()):
+        lines[-1] = f"Confidence: {match[1].lower()} - {match[2].strip()}"
+    return "\n".join(lines)
+
+
+def split_background(answer: str) -> tuple[str, str]:
+    """The answer without its general background paragraph, and that paragraph ("" if none)."""
+    start = answer.find(BACKGROUND_START)
+    if start < 0:
+        return answer, ""
+    end = answer.find("\n\n", start)
+    end = len(answer) if end < 0 else end
+    return answer[:start] + answer[end:], answer[start:end]
+
+
+def label_papers(evidence: str) -> dict[str, str]:
+    """The paper ID of each S#/P# label the evidence defines."""
+    return dict(_SLAG_PAPER.findall(evidence)) | dict(_PASSAGE_PAPER.findall(evidence))
+
+
+def check_answer(answer: str, evidence: str) -> AnswerChecks:
+    """Check a tidied answer (tidy_answer) against the evidence it was written from."""
+    sourced, background = split_background(answer)
+    lines = answer.rstrip().split("\n")
+    confidence = _CONFIDENCE.match(lines[-1].strip())
+    cited = cited_labels(answer)
+    papers = label_papers(evidence)
+    defined = defined_labels(evidence)
+    return AnswerChecks(
+        unknown_labels=[label for label in cited if label not in defined],
+        unbacked_numbers=sorted(unbacked_numbers(sourced, evidence)),
+        confidence=confidence[1].lower() if confidence else None,
+        cited_papers=len({papers[label] for label in cited if label in papers}),
+        background_has_values=bool(background)
+        and (has_standalone_numbers(background) or bool(_LABEL_BRACKET.search(background))),
+        word_count=len(answer.split()),
+    )

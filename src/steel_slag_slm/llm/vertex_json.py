@@ -1,4 +1,4 @@
-"""Gemini on Vertex AI answering with JSON: the chat's reader without the team's gateway.
+"""Gemini on Vertex AI answering with JSON or text, without the team's gateway.
 
 Billed to GOOGLE_CLOUD_PROJECT like the other pipelines, so data-building runs can read
 questions the way the chat does without a gateway key.
@@ -17,7 +17,10 @@ _RETRY_ATTEMPTS = 5  # Vertex answers 429 when a burst exceeds the per-minute qu
 
 
 class VertexJsonModel:
-    """A JsonModel (llm.gateway) backed by Gemini on Vertex, counting the tokens it uses."""
+    """A JsonModel (llm.gateway) backed by Gemini on Vertex, counting the tokens it uses.
+
+    It also writes plain text (complete_text), e.g. fine-tuning answers.
+    """
 
     def __init__(
         self, model: str, thinking_level: str | None = "low", client: genai.Client | None = None
@@ -65,6 +68,30 @@ class VertexJsonModel:
             raise ValueError(f"{self.model} did not answer with JSON") from error
         if not isinstance(answer, dict):
             raise ValueError(f"{self.model} answered with {type(answer).__name__}, not an object")
+        return answer
+
+    def complete_text(self, system: str, user: str, temperature: float = 0.0) -> str:
+        """Return Gemini's plain-text answer, without its thinking.
+
+        Raises:
+            ValueError: If the answer is empty (e.g. blocked, or cut off while thinking).
+        """
+        response = self._client.models.generate_content(
+            model=self.model,
+            contents=user,
+            config=types.GenerateContentConfig(
+                system_instruction=system,
+                temperature=temperature,
+                thinking_config=self._thinking,
+                http_options=types.HttpOptions(
+                    retry_options=types.HttpRetryOptions(attempts=_RETRY_ATTEMPTS)
+                ),
+            ),
+        )
+        self._count(response.usage_metadata)
+        answer = (response.text or "").strip()
+        if not answer:
+            raise ValueError(f"{self.model} gave an empty answer")
         return answer
 
     def _count(self, metadata: types.GenerateContentResponseUsageMetadata | None) -> None:
