@@ -518,8 +518,26 @@ paper_qa_general:
 
 # Step B of the v2 fine-tuning data (build-sft-evidence): each training question through the
 # chat's own reader, router and search, over training papers only (docs: fine-tuning plan)
+# Step A of the v2 fine-tuning data for tables (build-table-qa): Gemini asks what one
+# training paper's extracted values answer, so the model learns to read [S#] rows
+table_qa:
+  output_dir: data/interim/table_qa
+  prompt_name: generate_table_qa
+  model: gemini-3.8-flash
+  thinking_level: medium
+  # About 85 papers give the ~250 questions step C's budget allows
+  questions_per_paper: 3
+  max_papers: 85
+  # Most papers' tables are far shorter; Gemini needs the rows, not every one of hundreds
+  max_table_chars: 20000
+  max_run_usd: 2
+  prices:
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
+
 sft_evidence:
   questions_dir: data/interim/knowledge_qa
+  table_questions_dir: data/interim/table_qa
   output_dir: data/interim/sft_evidence
   # One question in five loses its own paper's passages, so the model learns to say what
   # the evidence does not cover instead of guessing

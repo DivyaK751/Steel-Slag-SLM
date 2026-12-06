@@ -261,6 +261,7 @@ class SftEvidenceSettings(BaseModel):
     """Step B of the v2 fine-tuning data: training questions through the chat's retrieval."""
 
     questions_dir: Path  # knowledge_qa.output_dir: one JSON file of questions per paper
+    table_questions_dir: Path  # table_qa.output_dir: the same layout, from table values
     output_dir: Path  # one JSONL file of evidence records per paper
     # Questions whose own paper is removed from the evidence, to teach "not covered" answers
     paper_out_percent: int = Field(ge=0, le=100)
@@ -273,6 +274,20 @@ class SftEvidenceSettings(BaseModel):
     reader_model: str  # Gemini on Vertex, billed to GOOGLE_CLOUD_PROJECT (no gateway needed)
     reader_thinking_level: str | None = None
     max_run_usd: float = Field(gt=0)  # stops sending questions once the reader cost reaches it
+    prices: ModelPrices
+
+
+class TableQaSettings(BaseModel):
+    """Step A of the v2 fine-tuning data, for tables: questions from papers' extracted values."""
+
+    output_dir: Path  # one JSON file of questions per paper, as knowledge_qa writes them
+    prompt_name: str
+    model: str  # Gemini on Vertex, billed to GOOGLE_CLOUD_PROJECT
+    thinking_level: str | None = None
+    questions_per_paper: int = Field(gt=0)
+    max_papers: int = Field(gt=0)  # papers written per run, in a fixed pseudo-random order
+    max_table_chars: int = Field(gt=0)  # a paper's table text shown to Gemini, cut at a line
+    max_run_usd: float = Field(gt=0)
     prices: ModelPrices
 
 
@@ -779,8 +794,15 @@ def load_paper_qa_settings(
 def load_sft_evidence_settings(config_path: Path = BASE_CONFIG_PATH) -> SftEvidenceSettings:
     """Build step B's settings; both folders are under the project."""
     section = _read_base_config(config_path)["sft_evidence"]
-    folders = {key: PROJECT_ROOT / section[key] for key in ("questions_dir", "output_dir")}
+    keys = ("questions_dir", "table_questions_dir", "output_dir")
+    folders = {key: PROJECT_ROOT / section[key] for key in keys}
     return SftEvidenceSettings(**{**section, **folders})
+
+
+def load_table_qa_settings(config_path: Path = BASE_CONFIG_PATH) -> TableQaSettings:
+    """Build the table questions' settings; the folder is under the project."""
+    section = _read_base_config(config_path)["table_qa"]
+    return TableQaSettings(**{**section, "output_dir": PROJECT_ROOT / section["output_dir"]})
 
 
 def load_sft_answer_settings(config_path: Path = BASE_CONFIG_PATH) -> SftAnswerSettings:

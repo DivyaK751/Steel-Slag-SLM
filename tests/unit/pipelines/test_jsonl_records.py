@@ -1,7 +1,12 @@
 from pathlib import Path
 from typing import Any
 
-from steel_slag_slm.pipelines.jsonl_records import done_ids, read_records, write_records
+from steel_slag_slm.pipelines.jsonl_records import (
+    done_ids,
+    read_records,
+    remove_records,
+    write_records,
+)
 
 
 def _build(item: str) -> dict[str, Any]:
@@ -27,3 +32,11 @@ def test_nothing_is_built_once_over_budget(tmp_path: Path) -> None:
 
 def test_a_missing_folder_has_no_records(tmp_path: Path) -> None:
     assert done_ids(tmp_path / "none") == set()
+
+
+def test_removed_records_are_gone_and_the_others_kept(tmp_path: Path) -> None:
+    (tmp_path / "W1.jsonl").write_text('{"id": "a"}\n{"id": "b"}\n', encoding="utf-8")
+    (tmp_path / "W2.jsonl").write_text('{"id": "c"}\n', encoding="utf-8")
+
+    assert remove_records(tmp_path, {"b", "x"}) == 1
+    assert done_ids(tmp_path) == {"a", "c"}

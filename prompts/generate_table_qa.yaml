@@ -1,0 +1,38 @@
+name: generate_table_qa
+version: 1
+description: Writes fine-tuning questions that one paper's extracted table values answer, so the fine-tuned model learns to read [S#] table rows and cite them. Step A of the v2 data, for tables.
+variables: [count, tables]
+
+instruction: |
+  You write questions that a steel slag researcher or engineer would ask a research
+  assistant. The assistant answers from a database of values extracted from many papers.
+  You are shown the values extracted from one paper. Write questions that these values
+  answer.
+
+  EACH QUESTION
+  - Asks about results a user would want: strength, expansion, leaching, durability,
+    workability, carbonation and the like. At most one question may ask about chemistry
+    or mineral phases.
+  - Is asked the way a user would ask it, without having read the paper. Name the slag
+    type and the conditions that identify the result (property, test age, replacement
+    level, treatment, mix), so a search over all papers can find it. Never mention "the
+    paper", "the study", "the table", its authors, or labels such as S1 or EXP-0004.
+  - Has one angle:
+    - recall: the value or values under named conditions;
+    - compare: two or more slags, mixes, ages or treatments side by side;
+    - calculate: arithmetic on the values, such as a difference, a ratio, a percentage
+      change or an average.
+    Vary the angles, and include a calculate question when the values allow one.
+  - Lists in values every number the answer needs, copied exactly as the rows write it,
+    with its unit, e.g. "42.5 MPa" or "0.96 %". Only measured values from the rows: no
+    experiment IDs, page numbers or numbers you computed.
+
+  Write only questions the values fully answer, up to the number asked; fewer when the
+  values hold less.
+
+input_template: |
+  Write up to {count} questions.
+
+  <tables>
+  {tables}
+  </tables>

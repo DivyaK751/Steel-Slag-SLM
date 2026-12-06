@@ -26,6 +26,7 @@ from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
 from steel_slag_slm.agents.table_fit import TableFit
+from steel_slag_slm.agents.table_question_writer import write_table_questions
 from steel_slag_slm.agents.training_answer import AnswerPrompts
 from steel_slag_slm.config import (
     RETRIEVAL_EVAL_PATH,
@@ -33,6 +34,7 @@ from steel_slag_slm.config import (
     DataExtractionSettings,
     ScreeningSettings,
     Settings,
+    SftEvidenceSettings,
     load_abstract_extraction_settings,
     load_answer_settings,
     load_benchmark_split,
@@ -60,6 +62,7 @@ from steel_slag_slm.config import (
     load_slag_catalogue_settings,
     load_slag_reference,
     load_table_description_settings,
+    load_table_qa_settings,
 )
 from steel_slag_slm.data import parsed_index
 from steel_slag_slm.data.drive_storage import (
@@ -82,6 +85,7 @@ from steel_slag_slm.data.figure_detection import build_figure_converter
 from steel_slag_slm.data.openalex import OpenAlexClient
 from steel_slag_slm.data.paper_registry import build_bigquery_client
 from steel_slag_slm.data.reference_workbook import read_reference_rows
+from steel_slag_slm.data.slag_catalogue import read_catalogue
 from steel_slag_slm.evaluation.extraction_report import (
     SCORE_COLUMNS,
     VALUE_COLUMNS,
@@ -115,12 +119,14 @@ from steel_slag_slm.pipelines.build_sft_dataset import (
     run_build_sft_dataset,
 )
 from steel_slag_slm.pipelines.build_sft_evidence import (
+    TrainingQuestion,
     missing_passages,
     read_knowledge_questions,
     run_sft_evidence,
     summarize,
 )
 from steel_slag_slm.pipelines.build_slag_catalogue import run_catalogue_build
+from steel_slag_slm.pipelines.build_table_qa import paper_order, run_table_qa, summarize_table_qa
 from steel_slag_slm.pipelines.compare_extraction import compare_runs
 from steel_slag_slm.pipelines.describe_tables import (
     format_description_summary,
@@ -143,7 +149,7 @@ from steel_slag_slm.pipelines.generalize_paper_qa import (
     run_generalize_paper_qa,
 )
 from steel_slag_slm.pipelines.generate_paper_qa import format_paper_qa_summary, run_paper_qa
-from steel_slag_slm.pipelines.jsonl_records import done_ids, read_records
+from steel_slag_slm.pipelines.jsonl_records import done_ids, read_records, remove_records
 from steel_slag_slm.pipelines.judge_extraction import adjudicate_run, judge_run
 from steel_slag_slm.pipelines.paper_selection import select_papers
 from steel_slag_slm.pipelines.parse_pdfs import format_parse_summary, run_pdf_parsing
@@ -161,6 +167,7 @@ from steel_slag_slm.rag.embeddings import Embedder
 from steel_slag_slm.rag.retrieval import CrossEncoderScorer, TwoStageRetriever
 from steel_slag_slm.rag.row_ranking import rank_texts
 from steel_slag_slm.rag.similar_slags import SlagProfile
+from steel_slag_slm.rag.slag_lookup import lookup_slags
 from steel_slag_slm.rag.token_budget import load_token_budget
 from steel_slag_slm.schemas import ChunkKind, ExtractionRun, KnowledgeQuestionSet, PaperQuestionSet
 
@@ -838,6 +845,74 @@ def _in_split(split: str) -> Callable[[str], bool]:
     )
 
 
+def _training_questions(settings: SftEvidenceSettings) -> list[TrainingQuestion]:
+    """Step A's questions: from the papers' text, then from their table values."""
+    knowledge = read_knowledge_questions(settings.questions_dir)
+    return knowledge + read_knowledge_questions(settings.table_questions_dir, "table")
+
+
+def _missing_keys(settings: SftEvidenceSettings, questions: Sequence[TrainingQuestion]) -> set[str]:
+    """The IDs of step B's key_in records whose evidence lacks their key passages."""
+    key_passages = {q.id: q.key_passages for q in questions}
+    return {
+        r["id"]
+        for r in read_records(settings.output_dir)
+        if r["status"] == "ok"
+        and r["variant"] == "key_in"
+        and missing_passages(key_passages.get(r["id"], ()), r["evidence"])
+    }
+
+
+def build_table_qa() -> None:
+    """Step A of the v2 fine-tuning data, for tables: questions from papers' extracted values."""
+    _setup_logging()
+    _quiet_gemini_logs()
+    parser = argparse.ArgumentParser(description=build_table_qa.__doc__)
+    parser.add_argument("--paper-ids", nargs="+", default=None, help="only these papers")
+    parser.add_argument("--max-papers", type=int, default=None, help="default: table_qa")
+    parser.add_argument(
+        "--max-gemini-usd", type=float, default=None, help="default: table_qa.max_run_usd"
+    )
+    args = parser.parse_args()
+
+    settings = load_table_qa_settings()
+    max_usd = args.max_gemini_usd or settings.max_run_usd
+    gcp = load_gcp_settings()
+    client = build_bigquery_client(gcp.project, gcp.credentials_file)
+    dataset_id = f"{gcp.data_project or client.project}.{load_slag_catalogue_settings().dataset}"
+    in_train = _in_split("train")
+    entries = [
+        e
+        for e in read_catalogue(client, f"{dataset_id}.{load_slag_catalogue_settings().table}")
+        if in_train(e.source_id)
+    ]
+    papers = paper_order(sorted({e.source_id for e in entries}))
+    if args.paper_ids:
+        papers = [paper for paper in papers if paper in set(args.paper_ids)]
+    print(f"{len(papers)} training papers have catalogue slags")
+    model = VertexJsonModel(settings.model, settings.thinking_level)
+    prompt = load_prompt(settings.prompt_name)
+
+    def cost() -> float:
+        return estimate_cost_usd(model.usage, settings.prices)
+
+    outcomes = run_table_qa(
+        papers,
+        lambda paper: lookup_slags(
+            client, dataset_id, [e for e in entries if e.source_id == paper]
+        ),
+        lambda tables: write_table_questions(tables, settings.questions_per_paper, model, prompt),
+        settings.output_dir,
+        args.max_papers or settings.max_papers,
+        settings.max_table_chars,
+        over_budget=lambda: cost() >= max_usd,
+    )
+    print("This run:", ", ".join(f"{k} {v}" for k, v in sorted(outcomes.items())))
+    print(f"Gemini cost: ${cost():.2f} (cap ${max_usd:.2f})")
+    print("\n".join(summarize_table_qa(settings.output_dir)))
+    print(f"Questions: {settings.output_dir}")
+
+
 def build_sft_evidence() -> None:
     """Step B of the v2 fine-tuning data: each training question through the chat's retrieval."""
     _setup_logging()
@@ -851,14 +926,22 @@ def build_sft_evidence() -> None:
         "--max-gemini-usd", type=float, default=None, help="default: sft_evidence.max_run_usd"
     )
     parser.add_argument("--parsed-folder", default=None, help="default: the configured one")
+    parser.add_argument(
+        "--redo-missing-keys",
+        action="store_true",
+        help="build again the key_in records whose evidence lacks their key passages",
+    )
     args = parser.parse_args()
 
     settings = load_sft_evidence_settings()
     overrides = {"concurrency": args.concurrency, "max_run_usd": args.max_gemini_usd}
     settings = settings.model_copy(update={k: v for k, v in overrides.items() if v is not None})
     in_train = _in_split("train")
-    questions = read_knowledge_questions(settings.questions_dir)
+    questions = _training_questions(settings)
     questions = [q for q in questions if in_train(q.paper_id)]
+    if args.redo_missing_keys:
+        removed = remove_records(settings.output_dir, _missing_keys(settings, questions))
+        print(f"Removed {removed} records whose evidence lacks their key passages")
     papers = sorted({q.paper_id for q in questions})
     if args.paper_ids:
         papers = [paper for paper in papers if paper in set(args.paper_ids)]
@@ -935,19 +1018,21 @@ def build_sft_answers() -> None:
     # Questions the reader took for small talk have no evidence to answer from, and key_in
     # records must really hold their key passages (checked again: Japanese quotes once
     # matched anything)
-    key_passages = {
-        q.id: q.key_passages
-        for q in read_knowledge_questions(load_sft_evidence_settings().questions_dir)
-    }
+    key_passages = {q.id: q.key_passages for q in _training_questions(load_sft_evidence_settings())}
     evidence = [
         r
         for r in read_records(settings.evidence_dir)
         if r["status"] == "ok"
         and (r["variant"] != "key_in" or not missing_passages(key_passages[r["id"]], r["evidence"]))
     ]
-    if not args.paper_ids:
-        evidence = select_records(
-            evidence, args.max_answers or settings.max_answers, settings.always_angles
+    if not args.paper_ids:  # the cap is on knowledge questions: table questions are all kept
+        knowledge = [r for r in evidence if r.get("source", "knowledge") == "knowledge"]
+        tables = [r for r in evidence if r.get("source") == "table"]
+        evidence = (
+            select_records(
+                knowledge, args.max_answers or settings.max_answers, settings.always_angles
+            )
+            + tables
         )
     papers = sorted({r["paper_id"] for r in evidence})
     if args.paper_ids:

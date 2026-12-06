@@ -30,6 +30,7 @@ from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.slag_lookup import lookup_of
 
 Variant = Literal["key_in", "paper_out"]
+Source = Literal["knowledge", "table"]
 _SENTENCE_END = re.compile(r"(?<=[.!?;])\s+")
 _MIN_SENTENCE_CHARS = 30  # shorter pieces ("Table 2.") match by chance
 _INSERT_WITHIN = 5  # inserted passages go among the top ones, so the length cut never drops them
@@ -42,16 +43,20 @@ _WHOLE_PAPER = 1_000_000  # top_k that returns every chunk of a paper (the reran
 class TrainingQuestion:
     """One question to build evidence for, with the passages of its paper that answer it."""
 
-    id: str  # "<paper_id>-k<index>": stable across runs, so a rerun skips what is done
+    id: str  # "<paper_id>-k<index>" ("-t" for tables): stable, so a rerun skips what is done
     paper_id: str
     question: str
     angle: str
     scope: str
     key_passages: tuple[str, ...]
+    source: Source = "knowledge"
 
 
-def read_knowledge_questions(directory: Path) -> list[TrainingQuestion]:
-    """The questions of every generate-paper-qa --knowledge file in directory, in file order."""
+def read_knowledge_questions(
+    directory: Path, source: Source = "knowledge"
+) -> list[TrainingQuestion]:
+    """The questions of every file in directory, in file order: generate-paper-qa --knowledge
+    files, or build-table-qa's (source "table"), which have the same layout."""
     questions = []
     for path in sorted(directory.glob("*.json")):
         if path.name.startswith("."):  # "._W123.json": macOS metadata copied by tar or zip
@@ -60,12 +65,13 @@ def read_knowledge_questions(directory: Path) -> list[TrainingQuestion]:
         for index, item in enumerate(paper.get("questions", [])):
             questions.append(
                 TrainingQuestion(
-                    id=f"{paper['paper_id']}-k{index}",
+                    id=f"{paper['paper_id']}-{source[0]}{index}",
                     paper_id=paper["paper_id"],
                     question=item["question"],
                     angle=item["angle"],
                     scope=item["scope"],
                     key_passages=tuple(item["evidence"]),
+                    source=source,
                 )
             )
     return questions
@@ -204,6 +210,7 @@ def build_record(
         "question": question.question,
         "angle": question.angle,
         "scope": question.scope,
+        "source": question.source,
         "message_type": prepared.form.message_type,
         "tools": [call.tool for call in prepared.plan.calls],
     }

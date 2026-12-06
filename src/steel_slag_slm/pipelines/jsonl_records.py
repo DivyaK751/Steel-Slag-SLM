@@ -32,6 +32,19 @@ def read_records(output_dir: Path) -> list[dict[str, Any]]:
     ]
 
 
+def remove_records(output_dir: Path, ids: set[str]) -> int:
+    """Delete the records with these IDs from output_dir's files, so a rerun builds them
+    again; returns how many were removed."""
+    removed = 0
+    for path in sorted(output_dir.glob("*.jsonl")):
+        lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line]
+        kept = [line for line in lines if json.loads(line)["id"] not in ids]
+        if len(kept) < len(lines):
+            removed += len(lines) - len(kept)
+            path.write_text("".join(f"{line}\n" for line in kept), encoding="utf-8")
+    return removed
+
+
 def write_records(
     items: Sequence[Item],
     build: Callable[[Item], dict[str, Any]],
