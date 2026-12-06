@@ -350,6 +350,17 @@ class SftDatasetSettings(BaseModel):
     seed: int  # fixes which distractors and refusals are drawn, so a rebuild is identical
 
 
+class SftV2DatasetSettings(BaseModel):
+    """Step E of the v2 fine-tuning data: kept answers and small talk as chat examples."""
+
+    evidence_dir: Path  # sft_evidence.output_dir: each question's evidence
+    answers_dir: Path  # sft_answers.output_dir
+    small_talk_dir: Path  # sft_small_talk.output_dir
+    output_dir: Path  # train.jsonl and val.jsonl
+    prompt_name: str  # answer_question_slm: the served model gets it word for word
+    val_percent: int = Field(ge=0, le=50)  # papers held out for val loss
+
+
 class SftTrainingSettings(BaseModel):
     """How the base model is fine-tuned with QLoRA on the chat examples."""
 
@@ -841,9 +852,19 @@ def load_sft_dataset_settings(config_path: Path = BASE_CONFIG_PATH) -> SftDatase
     return SftDatasetSettings(**{**section, **folders})
 
 
-def load_sft_training_settings(config_path: Path = BASE_CONFIG_PATH) -> SftTrainingSettings:
-    """Build the fine-tuning settings; both folders are under the project."""
-    section = _read_base_config(config_path)["sft_training"]
+def load_sft_v2_dataset_settings(config_path: Path = BASE_CONFIG_PATH) -> SftV2DatasetSettings:
+    """Build step E's settings; the folders are under the project."""
+    section = _read_base_config(config_path)["sft_dataset_v2"]
+    keys = ("evidence_dir", "answers_dir", "small_talk_dir", "output_dir")
+    return SftV2DatasetSettings(**{**section, **{k: PROJECT_ROOT / section[k] for k in keys}})
+
+
+def load_sft_training_settings(
+    config_path: Path = BASE_CONFIG_PATH, section_name: str = "sft_training"
+) -> SftTrainingSettings:
+    """Build the fine-tuning settings from a section (sft_training: v1, sft_training_v2);
+    the folders are under the project."""
+    section = _read_base_config(config_path)[section_name]
     folders = {
         key: PROJECT_ROOT / section[key] for key in ("data_dir", "output_dir", "figure_path")
     }

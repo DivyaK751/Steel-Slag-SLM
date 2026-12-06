@@ -61,6 +61,7 @@ from steel_slag_slm.config import (
     load_sft_dataset_settings,
     load_sft_evidence_settings,
     load_sft_training_settings,
+    load_sft_v2_dataset_settings,
     load_slag_catalogue_settings,
     load_slag_reference,
     load_small_talk_settings,
@@ -127,6 +128,11 @@ from steel_slag_slm.pipelines.build_sft_evidence import (
     read_knowledge_questions,
     run_sft_evidence,
     summarize,
+)
+from steel_slag_slm.pipelines.build_sft_v2_dataset import (
+    build_examples,
+    summarize_examples,
+    write_split,
 )
 from steel_slag_slm.pipelines.build_slag_catalogue import run_catalogue_build
 from steel_slag_slm.pipelines.build_small_talk import run_small_talk, stored_messages, with_ids
@@ -777,6 +783,22 @@ def build_sft_dataset() -> None:
     print(format_sft_dataset_summary(report, out_dir))
 
 
+def build_sft_v2_dataset() -> None:
+    """Step E of the v2 fine-tuning data: kept answers and small talk as train/val examples."""
+    settings = load_sft_v2_dataset_settings()
+    train, val, left_out = build_examples(
+        read_records(settings.answers_dir),
+        read_records(settings.evidence_dir),
+        read_records(settings.small_talk_dir),
+        load_prompt(settings.prompt_name),
+        settings.val_percent,
+    )
+    write_split(settings.output_dir / "train.jsonl", train)
+    write_split(settings.output_dir / "val.jsonl", val)
+    print("\n".join(summarize_examples(train, val, left_out)))
+    print(f"Examples: {settings.output_dir}")
+
+
 def train_sft() -> None:
     """Fine-tune the base model with QLoRA on build-sft-dataset's examples (needs a GPU)."""
     # Imported here: the training libraries are only installed with `uv sync --group train`
@@ -792,9 +814,12 @@ def train_sft() -> None:
     parser.add_argument(
         "--resume", action="store_true", help="continue from the last checkpoint in --out-dir"
     )
+    parser.add_argument(
+        "--section", default="sft_training", help="config section: sft_training_v2 for v2"
+    )
     args = parser.parse_args()
     _setup_logging()
-    settings = load_sft_training_settings()
+    settings = load_sft_training_settings(section_name=args.section)
     out_dir = args.out_dir or settings.output_dir
     # A quick check must not overwrite the report's figure
     figure_path = None if args.max_steps else settings.figure_path

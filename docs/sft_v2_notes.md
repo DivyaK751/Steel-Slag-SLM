@@ -322,3 +322,25 @@ About $21 of the $50 was left after step C, so the table questions came back.
   60 words are dropped. These need no search, so they skip steps B and C.
 - **Expected cost:** table questions about $1.50, small talk about $0.30, step B about
   $2.50, step C about $8. That leaves about $9 for step F.
+
+## Step E: training examples and settings (2026-12-06)
+
+`build-sft-v2-dataset` turns kept answers and small talk into chat examples. Each holds
+`answer_question_slm`'s instruction as the system message, the question and evidence as the
+user message, and Gemini's checked answer. That's exactly what the served model gets.
+
+- **First build:** 990 train and 67 val examples (key_in 703/45, paper_out 193/16, small
+  talk 94/6). Left out: 60 answers dropped by the checks and 7 with headings. Table answers
+  join when step C has written them: rerun the command.
+- **Val holds out whole papers** (5%, by a salted hash). The first build used the plain
+  hash, which `paper_split` already uses, so no training paper fell under 5% and val got
+  no knowledge examples.
+- **Length:** median 6,000 tokens, p95 9,430, max 12,313. `max_length` is 10,240, so 13
+  examples (1.3%) are left out. That's safer than risking memory on the L4.
+- **Training** (`train-sft --section sft_training_v2`): it starts from the base Qwen3-8B
+  again, with the same QLoRA settings as v1 (rank 16, all projections, lr 1e-4, 2 epochs).
+  Batch 1 × 16 accumulation keeps 16 examples per step: examples are 4 to 6 times v1's, and
+  the logits over the 152k vocabulary grow with them. That's about 125 steps and about 12M
+  tokens, roughly 3 to 4 hours on the L4.
+- **No thinking traces (step D skipped for now):** examples use the empty think block, as
+  in v1 and as the chat serves the model.

@@ -662,6 +662,41 @@ sft_training:
   logging_steps: 10
   seed: 42
 
+# Step E of the v2 fine-tuning data (build-sft-v2-dataset): kept step C answers and small
+# talk as chat examples, with the served model's prompt
+sft_dataset_v2:
+  evidence_dir: data/interim/sft_evidence
+  answers_dir: data/interim/sft_answers
+  small_talk_dir: data/interim/sft_small_talk
+  output_dir: data/processed/sft_v2
+  prompt_name: answer_question_slm
+  # Whole papers held out: val loss on answers about papers never trained on
+  val_percent: 5
+
+# v2 fine-tuning (train-sft --section sft_training_v2), from the base model again
+sft_training_v2:
+  base_model: Qwen/Qwen3-8B
+  data_dir: data/processed/sft_v2
+  output_dir: models/qwen3_8b_slag_v2_lora
+  figure_path: reports/figures/sft_v2_loss_curves.png
+  # Evidence up to 20,000 characters plus the prompt and answer: about 9,000 tokens at most
+  max_length: 10240
+  lora_rank: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+  learning_rate: 1.0e-4
+  epochs: 2
+  # One example per pass: examples are 4 to 6 times v1's, and the logits over Qwen's 152k
+  # vocabulary grow with them. 1 x 16 keeps v1's 16 examples per optimizer step
+  batch_size: 1
+  gradient_accumulation: 16
+  warmup_fraction: 0.05
+  # About 130 steps for 1,050 examples: val loss and a checkpoint every 20
+  eval_steps: 20
+  logging_steps: 5
+  seed: 42
+
 # Base vs fine-tuned answers to a few held-out test questions (compare-sft, on the L4 VM)
 sft_comparison:
   base_model: Qwen/Qwen3-8B
