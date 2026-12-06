@@ -146,3 +146,10 @@ def test_a_table_read_out_as_a_sentence_is_held_by_its_numbers() -> None:
 
     assert holds(quote, "- [S1] Free_MgO_pct: 0.9 (0 d); 0.3 (45 d); size 0-6 mm")
     assert not holds(quote, "- [S1] Free_MgO_pct: 0.9 (0 d)")
+
+
+def test_a_japanese_quote_is_matched_by_its_characters() -> None:
+    quote = "スラグ粒子の粒径が大きくなるに従って脱水量は少なくなる。"
+
+    assert is_covered(quote, f"前文。{quote}")
+    assert not is_covered(quote, "An English passage about slag expansion and free lime content.")

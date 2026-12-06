@@ -71,9 +71,15 @@ def read_knowledge_questions(directory: Path) -> list[TrainingQuestion]:
     return questions
 
 
+# Japanese and Korean characters count too: some papers are in those languages, and without
+# them their quotes normalized to almost nothing and matched any text
+_KEPT_CHARACTERS = re.compile(r"[^a-z0-9\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
+
+
 def normalized(text: str) -> str:
-    """Lowercase letters and digits only: parsed text and quotes differ in symbols and spaces."""
-    return re.sub(r"[^a-z0-9]", "", text.lower())
+    """Lowercase letters, digits and CJK characters only: parsed text and quotes differ in
+    symbols and spaces."""
+    return _KEPT_CHARACTERS.sub("", text.lower())
 
 
 def _sentences(passage: str) -> list[str]:
