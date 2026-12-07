@@ -78,6 +78,12 @@ def test_a_wrong_claim_costs_the_penalty_but_never_goes_below_zero() -> None:
     assert answer_scores.score_answer(_question(), low, SCORING) == 0.0
 
 
+def test_a_wrong_side_detail_in_a_correct_answer_costs_nothing() -> None:
+    judgement = _judgement(["correct", "correct", "correct"], "correct", ["side detail"])
+
+    assert answer_scores.score_answer(_question(), judgement, SCORING) == 1.0
+
+
 def test_a_fact_the_judge_skipped_counts_as_missing() -> None:
     judgement = _judgement(["correct"])  # facts 2 and 3 not graded
 

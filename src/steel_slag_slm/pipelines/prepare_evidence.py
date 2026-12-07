@@ -10,8 +10,10 @@ from functools import cache
 from google.cloud import bigquery
 
 from steel_slag_slm.agents.age_columns import match_ages
+from steel_slag_slm.agents.answer_citations import PaperCitations
 from steel_slag_slm.agents.evidence_package import build_evidence
 from steel_slag_slm.agents.form_examples import ExamplePicker
+from steel_slag_slm.agents.named_studies import missing_study_note
 from steel_slag_slm.agents.question_form import (
     FormColumn,
     QuestionForm,
@@ -123,15 +125,27 @@ def prepare_evidence(
     profile: SlagProfile | None = None,
     previous: QuestionForm | None = None,
     examples: ExamplePicker | None = None,
+    paper_citations: PaperCitations | None = None,
 ) -> PreparedEvidence:
     """Read the message, choose and run the tools, and package their results.
 
     If the reader gives no valid form, the papers are searched with the message as typed.
     An age with no column of its own uses the nearest one, and the papers are searched too.
     examples, if given, picks the worked examples shown to the reader with this message.
+    paper_citations, if given, checks that a study the question names by its authors is in
+    the evidence, and adds a note when it is not.
     """
     *_, prepared = prepare_steps(
-        question, model, prompt, columns, tools, settings, profile, previous, examples
+        question,
+        model,
+        prompt,
+        columns,
+        tools,
+        settings,
+        profile,
+        previous,
+        examples,
+        paper_citations,
     )
     return prepared
 
@@ -146,6 +160,7 @@ def prepare_steps(
     profile: SlagProfile | None = None,
     previous: QuestionForm | None = None,
     examples: ExamplePicker | None = None,
+    paper_citations: PaperCitations | None = None,
 ) -> Iterator[PreparedEvidence]:
     """prepare_evidence step by step: once the form is read, then as each tool starts (its
     name in running), and last the finished evidence. Earlier ones have no evidence yet."""
@@ -180,6 +195,10 @@ def prepare_steps(
     )
     for tool in steps:
         yield PreparedEvidence(form, plan, results, "", read_seconds, is_read, tool)
+    if paper_citations is not None and not plan.reply_only:
+        note = missing_study_note(question, results, paper_citations)
+        if note:
+            results.notes.append(note)
     evidence = build_evidence(
         question,
         plan,

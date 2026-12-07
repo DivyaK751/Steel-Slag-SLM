@@ -3,9 +3,10 @@
 Answerable questions are scored on the key facts they need; facts the judge marks not_needed
 (extra detail the question did not ask for) are ignored. All needed facts correct scores 1,
 none correct or partly scores 0, and anything between gets a partial score (e.g. 0.75, 0.5,
-0.25) by how much of the needed facts it covers. A wrong claim takes a penalty off. Unanswerable
-questions score the judge's overall verdict (correct 1, partial 0.5, incorrect 0). Every
-question lands on the same 0-1 scale and counts in the overall average.
+0.25) by how much of the needed facts it covers. A wrong claim takes a penalty off, unless the
+judge still calls the answer correct (the wrong claim is a side detail, not what was asked).
+Unanswerable questions score the judge's overall verdict (correct 1, partial 0.5, incorrect 0).
+Every question lands on the same 0-1 scale and counts in the overall average.
 """
 
 from collections import Counter
@@ -69,7 +70,9 @@ def score_answer(
         score = coverage
     else:
         score = next(t.score for t in scoring.partial_scores if coverage >= t.min_coverage)
-    penalty = scoring.wrong_claim_penalty if judgement.wrong_claims else 0.0
+    # The judge's verdict is correct only with no wrong claim about what was asked.
+    is_penalized = bool(judgement.wrong_claims) and judgement.verdict != "correct"
+    penalty = scoring.wrong_claim_penalty if is_penalized else 0.0
     return max(0.0, score - penalty)
 
 

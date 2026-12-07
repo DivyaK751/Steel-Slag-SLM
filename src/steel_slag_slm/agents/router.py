@@ -15,7 +15,7 @@ from steel_slag_slm.agents.table_filters import filter_lookup, is_slag_level
 from steel_slag_slm.data.slag_catalogue import SlagCatalogueEntry
 from steel_slag_slm.rag.search import SearchHit
 from steel_slag_slm.rag.similar_slags import SimilarSlags, SlagProfile
-from steel_slag_slm.rag.slag_lookup import SlagLookup, lookup_rows
+from steel_slag_slm.rag.slag_lookup import LOOKUP_SHEETS, SlagLookup, lookup_rows
 from steel_slag_slm.schemas import SteelSlagType
 
 ToolName = Literal["similar_slags", "lookup", "paper_search"]
@@ -25,6 +25,9 @@ LookupTool = Callable[
 ]
 _SLAG_TYPE_COLUMN = "steel_slag_type"
 _UNKNOWN_TYPE = "Other Steel Slag"
+_BOUNDS = (">", "<", "between")
+# Sheets the lookup reads; paper details (title, authors) are on every slag's source line
+_LOOKUP_SHEET_NAMES = {table.sheet for table in LOOKUP_SHEETS}
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,10 +92,42 @@ def slag_to_match(form: QuestionForm, stored: SlagProfile | None) -> SlagProfile
     return None
 
 
+def threshold_columns(form: QuestionForm, columns: Sequence[FormColumn]) -> list[str]:
+    """Chemistry columns the question puts a bound on ("more than 5% Cr2O3"), in form order."""
+    by_name = {column.name: column for column in columns}
+    return list(
+        dict.fromkeys(
+            f.column
+            for f in form.filters
+            if f.op in _BOUNDS
+            and f.column in by_name
+            and is_slag_level(by_name[f.column])
+            and by_name[f.column].unit is not None
+        )
+    )
+
+
+def lookup_properties(form: QuestionForm, columns: Sequence[FormColumn]) -> list[str]:
+    """The asked-for columns the lookup can keep rows by, else the bounded chemistry columns.
+
+    Columns of sheets the lookup doesn't read are left out: "which papers report ..." asks
+    for titles and authors, which every slag's source line already gives, so keeping only
+    rows that report them would drop every row.
+    """
+    by_name = {column.name: column for column in columns}
+    asked = [
+        name
+        for name in form.properties
+        if name in by_name and by_name[name].sheet in _LOOKUP_SHEET_NAMES
+    ]
+    return asked or threshold_columns(form, columns)
+
+
 def _needs_lookup(form: QuestionForm, columns: Sequence[FormColumn]) -> bool:
-    """Lookup runs for asked-for columns or a filter on results. A question that is not
-    values-only and whose only filters are slag type or chemistry goes to the papers alone:
-    with no columns to keep, lookup would return every value of the chosen slags.
+    """Lookup runs for asked-for columns, a filter on results, or a bound on a chemistry
+    value ("which slags have more than 5% Cr2O3?": the tables answer it). A question that is
+    not values-only and whose only filters are slag type or chemistry values otherwise goes to
+    the papers alone: with no columns to keep, lookup would return every value of the slags.
 
     A question that is not values-only and has no filters ("how can iron be recovered from
     slag?") also goes to the papers alone: nothing narrows the lookup, so it would read every
@@ -106,7 +141,7 @@ def _needs_lookup(form: QuestionForm, columns: Sequence[FormColumn]) -> bool:
     slag_level = [is_slag_level(by_name[f.column]) for f in known_filters]
     if not slag_level:
         return False
-    return not all(slag_level) or form.values_only
+    return not all(slag_level) or form.values_only or bool(threshold_columns(form, columns))
 
 
 def plan_route(
@@ -118,7 +153,8 @@ def plan_route(
     - about the user's slag, or a composition given: similar slags, then lookup on them.
     - names columns or result filters: lookup on every slag, narrowed by the filters;
       a reasoning question with no filters skips it (nothing would narrow the lookup).
-    - not values-only, or nothing above applies: paper search too.
+    - always a paper search too: the tables can't tell which study a question means, so a
+      values-only question answered from the lookup alone got rows from unrelated papers.
     """
     if form.message_type in ("chat", "off_topic"):
         return RoutePlan((), True, None, ())
@@ -131,8 +167,7 @@ def plan_route(
         calls += [ToolCall("similar_slags"), ToolCall("lookup", after_similar=True)]
     elif _needs_lookup(form, columns):
         calls.append(ToolCall("lookup"))
-    if not form.values_only or not calls:
-        calls.append(ToolCall("paper_search"))
+    calls.append(ToolCall("paper_search"))
     return RoutePlan(tuple(calls), False, profile, tuple(notes))
 
 
@@ -164,7 +199,9 @@ def thin_lookup_reasons(
     missing = [
         name
         for name in form.properties
-        if name in by_name and (by_name[name].sheet, by_name[name].header) not in reported
+        if name in by_name
+        and by_name[name].sheet in _LOOKUP_SHEET_NAMES
+        and (by_name[name].sheet, by_name[name].header) not in reported
     ]
     if missing:
         reasons.append(
@@ -184,11 +221,11 @@ def run_route(
     search_top_k: int,
     min_lookup_papers: int = 0,
 ) -> ToolResults:
-    """Run the planned tools; when the tables give nothing, or too little, search the papers.
+    """Run the planned tools, and note when the tables give nothing or too little.
 
     Too little: values from fewer than min_lookup_papers papers, or an asked-for column with no
     values (thin_lookup_reasons). Papers are searched with the form's stand-alone query, or the
-    question itself if empty.
+    question itself if empty; a plan without a paper search gets one after the other tools.
     """
     results = ToolResults(notes=list(plan.notes))
     for _ in route_steps(
@@ -234,16 +271,14 @@ def route_steps(
         elif call.tool == "lookup":
             results.lookup = _lookup(call, form, tools, columns, results.similar)
         results.seconds[call.tool] = time.perf_counter() - started
-    if results.passages or plan.reply_only:
+    if plan.reply_only:
         return
     if results.lookup is None or not results.lookup.slags:
         if results.lookup is not None or results.similar is not None:
             results.notes.append("The extraction tables have no values for this question")
-        yield from search()
-        return
-    thin = thin_lookup_reasons(results.lookup, form, columns, min_lookup_papers)
-    if thin:
-        results.notes += thin
+    else:
+        results.notes += thin_lookup_reasons(results.lookup, form, columns, min_lookup_papers)
+    if not any(call.tool == "paper_search" for call in plan.calls):  # a plan made elsewhere
         yield from search()
 
 
@@ -260,7 +295,7 @@ def _lookup(
     narrow = partial(
         filter_lookup,
         filters=form.filters,
-        properties=form.properties,
+        properties=lookup_properties(form, columns),
         columns=columns,
         slag_filters=not call.after_similar,  # the similar slags were matched on them already
     )

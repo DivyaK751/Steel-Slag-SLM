@@ -6,7 +6,7 @@ from steel_slag_slm.agents.answer_judge import (
     build_answer_judge_agent,
     format_judge_input,
 )
-from steel_slag_slm.config import AnswerJudgeSettings, AnswerQuestion, TokenPrices
+from steel_slag_slm.config import AnswerJudgeSettings, AnswerQuestion, RateLimitRetry, TokenPrices
 from steel_slag_slm.llm.prompts import load_prompt
 from steel_slag_slm.schemas import AnswerRecord, Citation
 
@@ -18,6 +18,7 @@ SETTINGS = AnswerJudgeSettings(
     prompt_name="judge_answer",
     max_concurrency=2,
     call_timeout_s=60,
+    rate_limit_retry=RateLimitRetry(attempts=0, wait_s=1),
     prices={"gemini-3.1-pro-preview": PRICE, "gemini-3.8-flash": PRICE},
 )
 PAPER_QUESTION = AnswerQuestion(

@@ -323,12 +323,20 @@ class TokenPrices(BaseModel):
     output: float  # thinking tokens are billed at this rate too
 
 
+class RateLimitRetry(BaseModel):
+    """How long to wait and how often to try again when Gemini answers 429 (quota used up)."""
+
+    attempts: int = Field(ge=0)  # extra tries after the first call
+    wait_s: float = Field(gt=0)  # before each extra try; per-minute quotas refill in 60 s
+
+
 class AnswerJudgeSettings(AgentSettings):
     """How judge-answers grades saved answers; `model` is the default judge."""
 
     prompt_name: str
     max_concurrency: int
     call_timeout_s: float
+    rate_limit_retry: RateLimitRetry
     prices: dict[str, TokenPrices]  # every model allowed as judge, with its list price
 
     @model_validator(mode="after")

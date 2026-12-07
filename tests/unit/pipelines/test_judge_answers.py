@@ -3,9 +3,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from google.genai.errors import ClientError
 
 from steel_slag_slm.agents.runner import StructuredAnswer
-from steel_slag_slm.config import AnswerQuestion, TokenPrices
+from steel_slag_slm.config import AnswerQuestion, RateLimitRetry, TokenPrices
 from steel_slag_slm.exceptions import AgentOutputError
 from steel_slag_slm.llm.prompts import load_prompt
 from steel_slag_slm.pipelines import judge_answers
@@ -13,6 +14,7 @@ from steel_slag_slm.schemas import AnswerJudgement, AnswerRecord, JudgedAnswer, 
 
 PROMPT = load_prompt("judge_answer")
 PRICES = TokenPrices(input=2.0, cached_input=0.2, output=12.0)
+NO_RETRY = RateLimitRetry(attempts=0, wait_s=1)
 JUDGEMENT = AnswerJudgement(
     facts=[{"fact_number": 1, "verdict": "correct"}],
     wrong_claims=[],
@@ -79,6 +81,7 @@ def test_run_judging_skips_judged_answers_and_records_failures(
             prices=PRICES,
             max_concurrency=2,
             timeout_s=5,
+            retry=NO_RETRY,
             output_path=output,
         )
     )
@@ -88,3 +91,65 @@ def test_run_judging_skips_judged_answers_and_records_failures(
     assert by_id["q2"].judgement == JUDGEMENT and by_id["q2"].cost_usd == pytest.approx(2.0)
     assert by_id["q3"].error == "no JSON" and by_id["q3"].cost_usd == pytest.approx(2.0)
     assert judge_answers.read_judged(output) == {"q1", "q2"}
+
+
+def test_a_rate_limited_call_waits_and_is_tried_again(monkeypatch: pytest.MonkeyPatch) -> None:
+    usage = TokenUsage(input_tokens=1_000_000, output_tokens=0)
+    calls: list[str] = []
+    waits: list[float] = []
+
+    async def fake_run(runner: object, message: str, schema: object) -> StructuredAnswer[Any]:
+        calls.append(message)
+        if len(calls) < 3:
+            raise ClientError(429, {"error": {"message": "Resource exhausted"}})
+        return StructuredAnswer(JUDGEMENT, usage)
+
+    async def fake_sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr(judge_answers, "run_structured_with_usage", fake_run)
+    monkeypatch.setattr(judge_answers.asyncio, "sleep", fake_sleep)
+
+    judged = asyncio.run(
+        judge_answers.judge_one(
+            object(),  # type: ignore[arg-type]
+            _question("q1"),
+            _record("q1"),
+            PROMPT,
+            "m",
+            PRICES,
+            timeout_s=5,
+            retry=RateLimitRetry(attempts=5, wait_s=60),
+        )
+    )
+
+    assert judged.judgement == JUDGEMENT and judged.error is None
+    assert waits == [60, 60]
+
+
+def test_the_last_rate_limited_try_is_recorded_as_a_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def fake_run(runner: object, message: str, schema: object) -> StructuredAnswer[Any]:
+        raise ClientError(429, {"error": {"message": "Resource exhausted"}})
+
+    async def fake_sleep(seconds: float) -> None:
+        return None
+
+    monkeypatch.setattr(judge_answers, "run_structured_with_usage", fake_run)
+    monkeypatch.setattr(judge_answers.asyncio, "sleep", fake_sleep)
+
+    judged = asyncio.run(
+        judge_answers.judge_one(
+            object(),  # type: ignore[arg-type]
+            _question("q1"),
+            _record("q1"),
+            PROMPT,
+            "m",
+            PRICES,
+            timeout_s=5,
+            retry=RateLimitRetry(attempts=2, wait_s=1),
+        )
+    )
+
+    assert judged.judgement is None and judged.error is not None

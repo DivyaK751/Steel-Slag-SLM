@@ -1,7 +1,8 @@
 """Apply a question's column filters to the lookup tool's rows, whichever sheet they name.
 
 A filter on one sheet narrows every sheet: a row stays only if it, or a row of the filter's
-sheet that describes the same test, meets the filter. A slag type filter keeps whole slags.
+sheet that describes the same test, meets the filter. A slag type filter keeps whole slags,
+and so does a filter on an oxide found only in the trace-element list (Cr2O3, V2O5).
 """
 
 from collections.abc import Sequence
@@ -108,7 +109,13 @@ def filter_lookup(
         if c.column in by_name and (slag_filters or not is_slag_level(by_name[c.column]))
     ]
     type_conditions = [c for column, c in conditions if column.header == _SLAG_TYPE]
-    row_conditions = [(column, c) for column, c in conditions if column.header != _SLAG_TYPE]
+    # Cr2O3 and V2O5 sit inside Trace_Elements text: compare the catalogue's parsed wt%
+    oxide_conditions = [(column.trace_oxide, c) for column, c in conditions if column.trace_oxide]
+    row_conditions = [
+        (column, c)
+        for column, c in conditions
+        if column.header != _SLAG_TYPE and not column.trace_oxide
+    ]
     wanted: dict[str, set[str]] = {}
     for name in properties:
         if name in by_name:
@@ -116,6 +123,8 @@ def filter_lookup(
     slags: list[SlagEvidence] = []
     for slag in lookup.slags:
         if not all(value_matches(slag.entry.steel_slag_type, c) for c in type_conditions):
+            continue
+        if not all(value_matches(slag.entry.oxides.get(o), c) for o, c in oxide_conditions):
             continue
         rows_by_sheet = {
             sheet: kept
