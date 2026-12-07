@@ -21,6 +21,7 @@ def connect_to_parsed_folder(folder_name: str | None = None) -> tuple[Any, str]:
         drive_settings.service_account_file,
         drive_settings.oauth_client_file,
         drive_settings.oauth_token_file,
+        drive_settings.use_default_credentials,
     )
     parsed_folder_id = find_subfolder_id(
         drive_service,

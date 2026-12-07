@@ -1,0 +1,3 @@
+# What `gcloud builds submit` (scripts/deploy.sh) leaves out of the upload; mirrors .dockerignore
+.gcloudignore
+#!include:.dockerignore

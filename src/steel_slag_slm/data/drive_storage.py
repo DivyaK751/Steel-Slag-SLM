@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+import google.auth
 from google.auth.credentials import Credentials
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
@@ -59,17 +60,24 @@ def _load_user_credentials(oauth_client_file: Path | None, token_file: Path) -> 
 
 
 def build_drive_service(
-    service_account_file: Path | None, oauth_client_file: Path | None, token_file: Path
+    service_account_file: Path | None,
+    oauth_client_file: Path | None,
+    token_file: Path,
+    use_default_credentials: bool = False,
 ) -> Any:
     """Create a Drive client from a service account key or, failing that, a personal login.
 
     A saved personal login (token_file) works on its own, which is how GitHub Actions signs in.
+    use_default_credentials takes the identity the host provides instead (e.g. the service
+    account a Cloud Run service runs as), so a deployment needs no key file.
 
     Raises:
         ValueError: If no service account key, OAuth client file, or saved login is available.
     """
     credentials: Credentials
-    if service_account_file:
+    if use_default_credentials:
+        credentials, _project = google.auth.default(scopes=DRIVE_SCOPES)
+    elif service_account_file:
         credentials = service_account.Credentials.from_service_account_file(
             str(service_account_file), scopes=DRIVE_SCOPES
         )

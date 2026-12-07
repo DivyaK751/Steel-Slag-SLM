@@ -1,0 +1,23 @@
+# Only what the Dockerfile copies is needed; above all, no secrets or local data in the image
+.env
+.env.*
+*.json.key
+service_account*.json
+.git
+.github
+.claude
+.venv
+**/__pycache__
+.mypy_cache
+.pytest_cache
+.ruff_cache
+**/node_modules
+frontend/dist
+data
+models
+notebooks
+reports
+human_extracted_data
+docs
+scripts
+tests

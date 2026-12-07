@@ -142,4 +142,4 @@ uv run uvicorn backend.app:app --reload --port 8765   # API
 cd frontend && npm install && npm run dev            # UI at http://localhost:5173
 ```
 
-Full guide: [docs/chat.md](docs/chat.md)
+Full guide: [docs/chat.md](docs/chat.md). Deploying it to Cloud Run: [docs/deploy.md](docs/deploy.md)

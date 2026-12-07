@@ -95,3 +95,8 @@ pages on hover; a label the evidence lacks is struck through.
 - **Follow-ups after a restart:** each chat keeps its last question's form and sends it with the
   next message, so "and for BOF?" still builds on it after the API restarts.
 - While the API starts, the page shows "Starting the assistant…" and loads once it is up.
+
+## Deployment
+
+The chat is deployed to Cloud Run as one container, the API serving the built UI:
+[deploy.md](deploy.md).

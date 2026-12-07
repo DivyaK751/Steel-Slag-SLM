@@ -445,6 +445,7 @@ def parse_pdfs() -> None:
         drive_settings.service_account_file,
         drive_settings.oauth_client_file,
         drive_settings.oauth_token_file,
+        drive_settings.use_default_credentials,
     )
     bigquery_client = build_bigquery_client(
         gcp_settings.project,
@@ -634,6 +635,7 @@ def fill_abstracts() -> None:
         drive_settings.service_account_file,
         drive_settings.oauth_client_file,
         drive_settings.oauth_token_file,
+        drive_settings.use_default_credentials,
     )
     if gcp.credentials_file:
         # Gemini signs in through Application Default Credentials. Set only now: on GitHub
