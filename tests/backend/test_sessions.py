@@ -22,3 +22,16 @@ def test_set_profile_replaces_the_earlier_profile() -> None:
     profile = store.get_or_create(session_id).profile
     assert profile is not None
     assert profile.steel_slag_type == "BOF"
+
+
+def test_store_drops_the_least_recently_used_session_past_its_limit() -> None:
+    store = SessionStore(max_sessions=2)
+    first, second, third = uuid4(), uuid4(), uuid4()
+    first_session = store.get_or_create(first)
+    second_session = store.get_or_create(second)
+    store.get_or_create(first)  # used again, so second is now the oldest
+
+    store.get_or_create(third)
+
+    assert store.get_or_create(first) is first_session
+    assert store.get_or_create(second) is not second_session

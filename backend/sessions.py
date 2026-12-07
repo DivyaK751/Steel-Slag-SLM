@@ -1,6 +1,8 @@
 """In-memory chat sessions, keyed by the id the browser makes for each chat."""
 
 import logging
+import threading
+from collections import OrderedDict
 from typing import Any
 from uuid import UUID
 
@@ -12,12 +14,21 @@ from steel_slag_slm.rag.similar_slags import SlagProfile
 
 logger = logging.getLogger(__name__)
 
+# Each session is a few KB; the cap stops a stream of new ids from filling the server's memory
+MAX_SESSIONS = 10_000
+
 
 class SessionStore:
-    """Hold every open chat's session; all are lost when the server restarts (ADR 005)."""
+    """Hold the open chats' sessions; all are lost when the server restarts (ADR 005).
 
-    def __init__(self) -> None:
-        self._sessions: dict[UUID, ChatSession] = {}
+    Past max_sessions, the least recently used session is dropped. A chat that comes back
+    after that refills its last question from the browser (previous), like after a restart.
+    """
+
+    def __init__(self, max_sessions: int = MAX_SESSIONS) -> None:
+        self._sessions: OrderedDict[UUID, ChatSession] = OrderedDict()
+        self._max_sessions = max_sessions
+        self._lock = threading.Lock()  # chats are answered in parallel threads
 
     def get_or_create(
         self, session_id: UUID, previous: dict[str, Any] | None = None
@@ -28,7 +39,11 @@ class SessionStore:
         has none (e.g. after a restart), so a follow-up still builds on it; a session's own form
         wins, and a form that no longer reads is dropped.
         """
-        session = self._sessions.setdefault(session_id, ChatSession())
+        with self._lock:
+            session = self._sessions.setdefault(session_id, ChatSession())
+            self._sessions.move_to_end(session_id)
+            if len(self._sessions) > self._max_sessions:
+                self._sessions.popitem(last=False)
         if session.previous is None and previous:
             try:
                 session.previous = QuestionForm.model_validate(previous)
