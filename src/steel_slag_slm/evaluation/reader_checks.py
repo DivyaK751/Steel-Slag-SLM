@@ -1,11 +1,13 @@
 """Check a question reader's form and planned tools against the reader test set's expectations.
 
 Each test question (configs/reader_eval.jsonl) has an `expect` dict. Its keys:
-type (one message_type or a list), why (true: the answer needs reasoning, so not values-only),
-my (about_my_slag), tools (exact tool list), tools_has (tools that must be among them),
-props / props_after_ages (column name parts that must be asked for, before or after ages are
-mapped to columns), no_props (parts that must not be), filters ({column: value or [op, value]})
-and chem ({oxide: value}; {} means no chemistry).
+type (one message_type or a list), my (about_my_slag), tools (exact tool list), tools_has
+(tools that must be among them), props / props_after_ages (column name parts that must be
+asked for, before or after ages are mapped to columns), no_props (parts that must not be),
+filters ({column: value or [op, value]}) and chem ({oxide: value}; {} means no chemistry).
+
+`why` (the answer needs reasoning) is not checked on its own: values_only only decides whether
+a table lookup runs beside the paper search, so the tools check already scores it.
 """
 
 import ast
@@ -61,8 +63,6 @@ def failed_checks(
         allowed = expect["type"] if isinstance(expect["type"], list) else [expect["type"]]
         if form["message_type"] not in allowed:
             failed.append(f"type {form['message_type']} (want {'/'.join(allowed)})")
-    if "why" in expect and form["values_only"] == expect["why"]:
-        failed.append(f"values_only {form['values_only']} (want {not expect['why']})")
     if "my" in expect and form["about_my_slag"] != expect["my"]:
         failed.append(f"about_my_slag {form['about_my_slag']} (want {expect['my']})")
     if "tools" in expect and tools != expect["tools"]:
