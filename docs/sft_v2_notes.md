@@ -355,3 +355,7 @@ loss: Qwen3 computes logits over its 152k-word vocabulary at every position, and
   About 600 positions instead of 9,000, so this tensor shrinks about 15-fold.
 - Step C and the dataset build had finished: training planned 150 steps (about 1,200
   train examples with the table answers).
+- **Too slow at first:** the L4 trained about 200 tokens a second (8.6 minutes a step of
+  16 examples of about 6,000 tokens). Two epochs would have taken 16 to 20 hours, about
+  $15 of the $19 of capstone credits. The run was restarted with one epoch at lr 2e-4
+  (the usual QLoRA rate, so one pass learns about as much): 75 steps, about 8 hours.

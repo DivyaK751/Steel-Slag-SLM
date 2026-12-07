@@ -685,15 +685,17 @@ sft_training_v2:
   lora_alpha: 32
   lora_dropout: 0.05
   target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
-  learning_rate: 1.0e-4
-  epochs: 2
+  # One epoch at the usual QLoRA rate: the L4 trains about 200 tokens a second, so v1's two
+  # epochs at 1e-4 took 8.6 minutes a step, about 20 hours (docs/sft_v2_notes.md)
+  learning_rate: 2.0e-4
+  epochs: 1
   # One example per pass: examples are 4 to 6 times v1's, and the logits over Qwen's 152k
   # vocabulary grow with them. 1 x 16 keeps v1's 16 examples per optimizer step
   batch_size: 1
   gradient_accumulation: 16
   warmup_fraction: 0.05
-  # About 130 steps for 1,050 examples: val loss and a checkpoint every 20
-  eval_steps: 20
+  # About 75 steps for 1,200 examples: val loss (about 6 minutes) and a checkpoint every 25
+  eval_steps: 25
   logging_steps: 5
   seed: 42
 
