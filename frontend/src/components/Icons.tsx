@@ -53,3 +53,4 @@ export const LogoIcon = () => (
     <circle cx="17" cy="6" r="2" fill="#5fb98a" stroke="none" />
   </Icon>
 )
+export const MenuIcon = () => <Icon size={20}><path d="M4 6h16M4 12h16M4 18h16" /></Icon>

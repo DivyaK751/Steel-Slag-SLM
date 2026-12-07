@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 
 import { fetchStats, statsLabel } from './api/stats'
 import type { KnowledgeStats } from './api/types'
 
 import { Composer } from './components/Composer'
 import { KnowledgeSources } from './components/KnowledgeSources'
+import { MenuButton } from './components/MenuButton'
 import { MessageList } from './components/MessageList'
 import { UNTITLED_CHAT } from './components/ChatRow'
 import { Sidebar } from './components/Sidebar'
@@ -37,16 +38,25 @@ export default function App() {
   const [page, setPage] = useState<'chat' | 'sources' | 'profile'>('chat')
   const [draft, setDraft] = useState<{ text: string; id: number } | null>(null) // a clicked suggestion
 
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false) // the drawer on narrow screens
+  const closeSidebar = useCallback(() => setIsSidebarOpen(false), [])
+  const menuButton = <MenuButton isOpen={isSidebarOpen} onOpen={() => setIsSidebarOpen(true)} />
+
   const chatTitle = active.record.title ?? UNTITLED_CHAT
+
+  function showPage(next: typeof page) {
+    setPage(next)
+    closeSidebar() // picking somewhere to go ends the drawer's job
+  }
 
   function startNewChat() {
     chats.newChat() // an answer being written in the old chat keeps going
-    setPage('chat')
+    showPage('chat')
   }
 
   function openChat(id: string) {
     void chats.open(id)
-    setPage('chat')
+    showPage('chat')
   }
 
   function sendMessage(text: string) {
@@ -63,14 +73,18 @@ export default function App() {
         onOpenChat={openChat}
         onRenameChat={(id, title) => void chats.rename(id, title)}
         onDeleteChat={(id) => void chats.remove(id)}
-        onOpenSources={() => setPage('sources')}
-        onOpenProfile={() => setPage('profile')}
+        onOpenSources={() => showPage('sources')}
+        onOpenProfile={() => showPage('profile')}
+        isOpen={isSidebarOpen}
+        onClose={closeSidebar}
       />
+      {page !== 'chat' && <div className="mobile-bar">{menuButton}</div>}
       {page === 'sources' && <KnowledgeSources />}
       {page === 'profile' && <SlagProfilePage profile={profile} onSave={save} />}
       {page === 'chat' && (
         <main className="chat">
           <header className="chat-header">
+            {menuButton}
             <h1>{chatTitle}</h1>
             {stats && (
               <span className="indexed-pill" title={`${stats.passages.toLocaleString('en-US')} passages`}>
