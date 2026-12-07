@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+
 import type { ChatListItem } from '../chats/chatManager'
 import { groupChats } from '../chats/groupChats'
 import { ChatRow } from './ChatRow'
@@ -13,14 +15,27 @@ interface SidebarProps {
   onDeleteChat: (id: string) => void
   onOpenSources: () => void
   onOpenProfile: () => void
+  isOpen: boolean // on narrow screens the sidebar is a drawer; on wide ones it always shows
+  onClose: () => void
 }
 
 /** The left column: brand, new chat, knowledge sources and the chat history. */
 export function Sidebar(props: SidebarProps) {
   const { chats, activeChatId, page, onNewChat, onOpenChat, onRenameChat, onDeleteChat, onOpenSources, onOpenProfile } =
     props
+  const { isOpen, onClose } = props
+
+  useEffect(() => {
+    if (!isOpen) return
+    const closeOnEscape = (event: KeyboardEvent) => event.key === 'Escape' && onClose()
+    window.addEventListener('keydown', closeOnEscape)
+    return () => window.removeEventListener('keydown', closeOnEscape)
+  }, [isOpen, onClose])
+
   return (
-    <aside className="sidebar">
+    <>
+    <div className={isOpen ? 'sidebar-backdrop is-open' : 'sidebar-backdrop'} aria-hidden="true" onClick={onClose} />
+    <aside id="sidebar" className={isOpen ? 'sidebar is-open' : 'sidebar'}>
       <div className="brand">
         <span className="brand-logo">
           <LogoIcon />
@@ -67,5 +82,6 @@ export function Sidebar(props: SidebarProps) {
         ))}
       </nav>
     </aside>
+    </>
   )
 }

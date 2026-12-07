@@ -33,6 +33,7 @@ svg { flex-shrink: 0; }
 .app { display: grid; grid-template-columns: 17rem 1fr; height: 100dvh; }
 
 /* Sidebar */
+.menu-button, .mobile-bar, .sidebar-backdrop { display: none; } /* narrow screens only, see the end */
 .sidebar { display: flex; flex-direction: column; gap: 0.4rem; padding: 1rem 0.75rem; background: var(--sidebar); border-right: 1px solid var(--border); overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: 0.6rem; padding: 0 0.25rem 0.6rem; }
 .brand-logo { display: grid; place-items: center; width: 2.25rem; height: 2.25rem; color: #fff; background: #24211e; border-radius: 0.5rem; }
@@ -64,7 +65,7 @@ svg { flex-shrink: 0; }
 /* Chat */
 .chat { display: flex; flex-direction: column; min-width: 0; height: 100dvh; }
 .chat-header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 0.75rem 1.5rem; border-bottom: 1px solid var(--border); }
-.chat-header h1 { margin: 0; overflow: hidden; font-size: 1rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.chat-header h1 { flex: 1; min-width: 0; margin: 0; overflow: hidden; font-size: 1rem; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
 .indexed-pill { padding: 0.2rem 0.7rem; font-size: 0.8rem; font-weight: 600; white-space: nowrap; color: var(--accent); background: var(--accent-soft); border-radius: 999px; }
 .chat-body { display: flex; flex: 1; flex-direction: column; width: 100%; min-height: 0; }
 /* Everything but the scrolling list keeps to the centred reading column */
@@ -154,7 +155,7 @@ svg { flex-shrink: 0; }
 .confidence--high { color: #1f6b45; background: #e1f0e7; }
 .confidence--medium { color: #8a5a00; background: #fbeed3; }
 .confidence--low { color: #a3271b; background: #fbe4e1; }
-.confidence-reason { position: absolute; bottom: calc(100% + 0.4rem); left: 0; z-index: 5; display: none; width: max-content; max-width: 22rem; padding: 0.45rem 0.7rem; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 0.5rem; box-shadow: 0 4px 14px rgb(0 0 0 / 0.08); }
+.confidence-reason { position: absolute; bottom: calc(100% + 0.4rem); left: 0; z-index: 5; display: none; width: max-content; max-width: min(22rem, calc(100vw - 2rem)); padding: 0.45rem 0.7rem; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 0.5rem; box-shadow: 0 4px 14px rgb(0 0 0 / 0.08); }
 .confidence:hover .confidence-reason, .confidence:focus .confidence-reason { display: block; }
 .follow-ups { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.8rem; font-size: 0.85rem; }
 .follow-up { padding: 0.3rem 0.75rem; color: var(--accent); background: none; border: 1px dashed var(--accent-border); border-radius: 999px; }
@@ -291,3 +292,75 @@ a.source-pill:hover { border-color: var(--accent-border); }
   box-shadow: 0 4px 12px rgb(0 0 0 / 0.15);
 }
 .citation-card > *, .citation:hover .citation-card, .citation:focus-within .citation-card { display: block; }
+
+/* Touch screens: no hover, so show what hover reveals and give small buttons a finger-sized target */
+@media (hover: none) {
+  .chat-menu-button { opacity: 1; }
+}
+@media (pointer: coarse) {
+  .chat-menu-button, .panel-close { width: 2.5rem; height: 2.5rem; }
+  .chat-row .chat-link { padding-right: 4.5rem; }
+  .citation { padding: 0.2rem 0.45rem; }
+}
+
+/* Phones and narrow windows: the sidebar becomes a drawer opened by the menu button */
+@media (max-width: 768px) {
+  .app { display: flex; flex-direction: column; }
+  .sidebar {
+    position: fixed; top: 0; bottom: 0; left: 0; z-index: 40;
+    width: min(20rem, 85vw);
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    overscroll-behavior: contain; /* scrolling the chat list never scrolls the page behind */
+    visibility: hidden; /* off-screen and out of the tab order until opened */
+    transform: translateX(-100%);
+    transition: transform 0.2s ease-out, visibility 0s 0.2s;
+  }
+  .sidebar.is-open { visibility: visible; transform: none; transition: transform 0.2s ease-out; box-shadow: 0 12px 32px rgb(0 0 0 / 0.18); }
+  .sidebar-backdrop.is-open { position: fixed; inset: 0; z-index: 35; display: block; background: rgb(0 0 0 / 0.35); }
+  .menu-button { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; margin-left: -0.5rem; padding: 0; background: none; border: none; border-radius: 0.5rem; }
+  .menu-button:hover { background: var(--hover); }
+  .mobile-bar { display: flex; align-items: center; padding: 0.4rem 1rem; border-bottom: 1px solid var(--border); }
+
+  /* Each page fills what the top bar leaves */
+  .chat, .page { flex: 1; height: auto; min-height: 0; }
+  .chat-header { gap: 0.5rem; padding: 0.5rem 1rem; }
+  .banner { padding: 0.5rem 1rem; }
+  .chat-body > :not(.message-list), .message-column { width: calc(100% - 1.5rem); }
+  .message--user { max-width: 90%; }
+  .welcome h2 { font-size: 1.7rem; }
+  .welcome p { margin-bottom: 1rem; }
+  .disclaimer { margin-bottom: calc(0.6rem + env(safe-area-inset-bottom)); }
+
+  /* Composer: both model menus share the first row; attach, thinking and send sit below */
+  .composer { padding: 0.6rem 0.7rem 0.5rem; }
+  .composer-bar { flex-wrap: wrap; gap: 0.25rem 0.4rem; }
+  .model-select { flex: 1 1 40%; min-width: 0; }
+  .model-select select { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .icon-button { order: 1; }
+  .thinking-switch { order: 2; }
+  .send-button { order: 3; }
+
+  /* Knowledge sources and slag profiles */
+  .page { padding: 1.25rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
+  .page-header { flex-wrap: wrap; align-items: flex-start; margin-bottom: 1.25rem; }
+  .page-header h1 { font-size: 1.8rem; }
+  .stat-row { grid-template-columns: 1fr; gap: 0.6rem; margin-bottom: 1.25rem; }
+  .stat-card { grid-template-columns: 1fr auto; align-items: baseline; padding: 0.75rem 1rem; }
+  .stat-card strong { grid-row: 1 / span 2; grid-column: 2; font-size: 1.5rem; }
+  .sources-toolbar { flex-wrap: wrap; }
+  .sources-toolbar .tabs { width: 100%; overflow-x: auto; }
+  .sources-toolbar .tabs button { flex: 1; justify-content: center; white-space: nowrap; }
+  .search-box { width: 100%; }
+  .sources-body { grid-template-columns: minmax(0, 1fr); }
+  .schema-table td:last-child { min-width: 14rem; }
+  .papers-table td:nth-child(2) { min-width: 12rem; }
+  .papers-table td:nth-child(4) { min-width: 10rem; }
+  .paper-drawer { width: 100vw; padding: 0; }
+  .paper-drawer > .source-detail { border-radius: 0; }
+  .paper-facts { grid-template-columns: 1fr; gap: 0.2rem; }
+  .paper-facts dd { margin-bottom: 0.5rem; }
+  .profile-card { padding: 1rem; }
+  .oxide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
