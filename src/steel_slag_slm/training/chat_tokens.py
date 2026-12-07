@@ -52,3 +52,19 @@ def tokenize_example(
         return None
     labels = [IGNORED] * len(prompt_ids) + input_ids[len(prompt_ids) :]
     return {"input_ids": input_ids, "labels": labels}
+
+
+def answer_positions(labels: Any) -> int:
+    """How many final positions need logits for the loss: from the one before the batch's
+    earliest answer token to the end.
+
+    The loss covers answer tokens only, and the prompt is about 90% of a v2 example, so
+    computing logits over Qwen's 152k-word vocabulary for every position wasted about
+    5 GB on the L4. labels is a (batch, length) tensor; a row with no answer keeps all.
+    """
+    answer = labels != IGNORED
+    length = int(labels.shape[1])
+    if not bool(answer.any(dim=1).all()):
+        return length
+    first = int(answer.int().argmax(dim=1).min())  # argmax: each row's first answer token
+    return length - max(first - 1, 0)

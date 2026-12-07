@@ -27,6 +27,7 @@ from steel_slag_slm.config import SftTrainingSettings
 from steel_slag_slm.training.chat_tokens import (
     IGNORED,
     ChatTokenizer,
+    answer_positions,
     load_examples,
     tokenize_example,
 )
@@ -100,7 +101,7 @@ def run_train_sft(
 
     model = load_qlora_model(settings)
     model.print_trainable_parameters()  # about 44M of 8B weights train
-    trainer = Trainer(
+    trainer = _AnswerLossTrainer(
         model=model,
         args=_training_arguments(settings, out_dir, max_steps),
         train_dataset=train,
@@ -152,6 +153,23 @@ def _training_arguments(
         seed=settings.seed,
         remove_unused_columns=False,
     )
+
+
+class _AnswerLossTrainer(Trainer):
+    """A Trainer that computes logits only where the loss needs them: from just before the
+    answer to the end. The loss is unchanged; the prompt's logits are never built."""
+
+    def compute_loss(
+        self,
+        model: Any,
+        inputs: dict[str, Any],
+        return_outputs: bool = False,
+        num_items_in_batch: Any = None,
+    ) -> Any:
+        keep = answer_positions(inputs["labels"])
+        # The labels are cut the same way: the loss pairs each kept logit with the next label
+        inputs = {**inputs, "labels": inputs["labels"][:, -keep:], "logits_to_keep": keep}
+        return super().compute_loss(model, inputs, return_outputs, num_items_in_batch)
 
 
 class _SaveLossCurves(TrainerCallback):

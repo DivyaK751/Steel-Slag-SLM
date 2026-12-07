@@ -344,3 +344,14 @@ user message, and Gemini's checked answer. That's exactly what the served model 
   tokens, roughly 3 to 4 hours on the L4.
 - **No thinking traces (step D skipped for now):** examples use the empty think block, as
   in v1 and as the chat serves the model.
+
+**First training attempt ran out of memory (2026-12-07).** The first step failed in the
+loss: Qwen3 computes logits over its 152k-word vocabulary at every position, and for a
+9,000-token example that's 5.3 GB in float32, on top of 16 GB already in use on the L4.
+
+- **Fix:** the trainer asks for logits only from just before the earliest answer token to
+  the end (`logits_to_keep`), with the labels cut the same way. The loss is unchanged,
+  since prompt positions were ignored anyway, and a test checks it equals the full one.
+  About 600 positions instead of 9,000, so this tensor shrinks about 15-fold.
+- Step C and the dataset build had finished: training planned 150 steps (about 1,200
+  train examples with the table answers).

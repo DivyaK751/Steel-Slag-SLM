@@ -4,7 +4,12 @@ from typing import Any
 import pytest
 
 from steel_slag_slm.pipelines.train_sft import answer_tokens, tokenize_by_kind
-from steel_slag_slm.training.chat_tokens import IGNORED, load_examples, tokenize_example
+from steel_slag_slm.training.chat_tokens import (
+    IGNORED,
+    answer_positions,
+    load_examples,
+    tokenize_example,
+)
 
 
 class FakeTokenizer:
@@ -76,3 +81,32 @@ def test_load_examples_reads_one_example_per_line(tmp_path: Path) -> None:
     path.write_text('{"kind": "general"}\n\n{"kind": "refusal"}\n')
 
     assert [ex["kind"] for ex in load_examples(path)] == ["general", "refusal"]
+
+
+def test_logits_from_just_before_the_answer_give_the_same_loss() -> None:
+    torch = pytest.importorskip("torch")
+    from transformers.loss.loss_utils import ForCausalLMLoss
+
+    torch.set_num_threads(1)  # on macOS, threaded kernels crash after other suites' imports
+    torch.manual_seed(0)
+    vocab = 11
+    labels = torch.tensor(
+        [
+            [IGNORED, IGNORED, IGNORED, IGNORED, 5, 6, 7, IGNORED],  # padded on the right
+            [IGNORED, IGNORED, IGNORED, IGNORED, IGNORED, 3, 4, 9],
+        ]
+    )
+    logits = torch.randn(2, 8, vocab)
+
+    keep = answer_positions(labels)
+
+    assert keep == 5  # from position 3, just before the earliest answer token (4)
+    full = ForCausalLMLoss(logits, labels, vocab)
+    cut = ForCausalLMLoss(logits[:, -keep:].contiguous(), labels[:, -keep:], vocab)
+    assert torch.allclose(full, cut)
+
+
+def test_a_batch_without_answer_tokens_keeps_every_position() -> None:
+    torch = pytest.importorskip("torch")
+
+    assert answer_positions(torch.full((1, 6), IGNORED)) == 6
