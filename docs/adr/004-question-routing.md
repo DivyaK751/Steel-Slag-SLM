@@ -73,7 +73,8 @@ data it came from.
 question. Qwen3-8B stays the open-model option, with thinking off.
 
 **Test:** 134 messages (94 edge cases + the mentor's 40), each with the form and tools it should
-give. Only the reader and the router run; no tools. Four expectations were corrected on
+give (`configs/reader_eval.jsonl`; run with `uv run evaluate-reader --model <name>`, plus
+`--thinking` for Qwen). Only the reader and the router run; no tools. Four expectations were corrected on
 2026-11-30 to match the routing rules above: v10 and ms15 (reasoning, no filter, so papers
 only) and m2 and k1 ("what can I expect" is reasoning, so papers too). All scores below use
 the corrected test.
