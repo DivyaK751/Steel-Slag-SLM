@@ -20,11 +20,17 @@ INDEX_FILE_SUFFIX = ".faiss"
 STORE_SCHEMA_VERSION = 1
 
 
-def load_store(service: Any, parsed_folder_id: str, model_name: str, dimension: int) -> VectorStore:
+def load_store(
+    service: Any, parsed_folder_id: str, model_name: str, dimension: int | None
+) -> VectorStore:
     """Return the saved store, or an empty one when nothing has been indexed yet.
 
+    dimension None takes the vector length the store was saved with, so the caller needs no
+    embedding model to load it (the chat API starts without calling the gateway).
+
     Raises:
-        ValueError: If the saved store was built with another model or is inconsistent.
+        ValueError: If the saved store was built with another model or is inconsistent, or
+            if nothing is saved and dimension is None.
     """
     store_folder_id = drive_storage.find_subfolder_id(service, parsed_folder_id, STORE_FOLDER_NAME)
     chunks_bytes = (
@@ -33,9 +39,13 @@ def load_store(service: Any, parsed_folder_id: str, model_name: str, dimension: 
         else None
     )
     if chunks_bytes is None:
+        if dimension is None:
+            raise ValueError("no search index is saved on Drive yet; run build-index first")
         return VectorStore.empty(dimension)
 
     record = _parse_chunks_file(chunks_bytes)
+    if dimension is None:
+        dimension = record["dimension"]
     if record["model"] != model_name or record["dimension"] != dimension:
         raise ValueError(
             f"the saved index was built with {record['model']} ({record['dimension']} dims); "

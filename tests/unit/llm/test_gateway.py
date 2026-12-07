@@ -250,7 +250,7 @@ def test_the_reranker_sends_nothing_for_no_passages() -> None:
 
 
 def _encoder(
-    vectors: list[list[float]], order: list[int] | None = None
+    vectors: list[list[float]], order: list[int] | None = None, dimension: int | None = None
 ) -> tuple[GatewayEncoder, list[httpx.Request]]:
     """A GatewayEncoder whose gateway returns vectors (listed in order), plus its requests."""
     sent: list[httpx.Request] = []
@@ -267,7 +267,7 @@ def _encoder(
         http_client=httpx.Client(transport=httpx.MockTransport(handler)),
         max_retries=0,
     )
-    return GatewayEncoder(SETTINGS, "embedder", sdk), sent
+    return GatewayEncoder(SETTINGS, "embedder", sdk, dimension), sent
 
 
 def test_the_encoder_posts_the_texts_unchanged_and_returns_rows_in_text_order() -> None:
@@ -296,6 +296,20 @@ def test_the_encoder_rejects_a_reply_missing_vectors() -> None:
 
     with pytest.raises(ValueError, match="1 vectors for 2 texts"):
         encoder.encode(["a", "b"])
+
+
+def test_an_encoder_given_its_dimension_never_asks_the_gateway() -> None:
+    encoder, sent = _encoder([[0.6, 0.8, 0.0]], dimension=3)
+
+    assert encoder.dimension == 3
+    assert sent == []
+
+
+def test_an_encoder_given_its_dimension_rejects_vectors_of_another_length() -> None:
+    encoder, _ = _encoder([[0.6, 0.8]], dimension=3)
+
+    with pytest.raises(ValueError, match="2-dim vectors; the index holds 3-dim"):
+        encoder.encode(["q"])
 
 
 def test_the_encoder_asks_the_gateway_for_its_dimension_once() -> None:

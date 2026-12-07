@@ -33,8 +33,8 @@ It streams the answer, then lists any `[S#]`/`[P#]` label it cites that the evid
 `backend/app.py` serves the chat over HTTP (endpoints and event contract:
 [ADR 005](adr/005-chat-interface.md)). Each message is read, routed to the tools,
 answered from the evidence and streamed with its citations. Startup takes about a minute (it
-loads the search index and models); it needs the LiteLLM gateway, BigQuery and Drive, like
-`ask`.
+loads the search index from Drive and reads BigQuery); it never calls the LiteLLM gateway, so
+the API starts while the gateway is down, and answers once it is back.
 
 - While a message is answered, the API streams a status line for each step (reading, routing,
   each tool, writing) and a `process` event with the question form and each tool's results.

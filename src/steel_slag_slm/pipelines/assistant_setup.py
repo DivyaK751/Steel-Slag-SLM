@@ -140,7 +140,10 @@ def build_assistant(
     reader_model: str | None = None,
     answer_model: str | None = None,
 ) -> Assistant:
-    """Connect to Drive, BigQuery and the gateway and load the search index (slow: once).
+    """Connect to Drive and BigQuery and load the search index (slow: once).
+
+    It never calls the gateway, so the API starts even while the gateway is down; the models
+    are first called when a message arrives.
 
     Model names left as None use llm_gateway.reader_model / answer_model in base.yaml.
     """
@@ -151,13 +154,11 @@ def build_assistant(
 
     sdk = connect(gateway)  # one connection pool for every model the chat switches to
     drive_service, _ = connect_to_parsed_folder(parsed_folder)
-    encoder = GatewayEncoder(gateway, embedding.gateway_model, sdk)
+    # The vector length comes from the saved index, not from an embedding call
     store = load_store(
-        drive_service,
-        index_folder_id(drive_service, parsed_folder),
-        embedding.model,
-        encoder.dimension,
+        drive_service, index_folder_id(drive_service, parsed_folder), embedding.model, None
     )
+    encoder = GatewayEncoder(gateway, embedding.gateway_model, sdk, store.dimension)
     retriever = TwoStageRetriever(
         store,
         encoder,
