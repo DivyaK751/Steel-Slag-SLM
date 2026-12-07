@@ -2,6 +2,7 @@ from steel_slag_slm.agents.question_form import ColumnFilter, QuestionForm, form
 from steel_slag_slm.agents.router import (
     RouteTools,
     add_paper_search,
+    lookup_properties,
     plan_route,
     run_route,
     slag_to_match,
@@ -32,15 +33,18 @@ def test_chat_and_off_topic_messages_run_no_tools():
 
 
 def test_a_values_only_question_about_my_slag_finds_similar_slags_then_looks_them_up():
-    assert _plan(_form(about_my_slag=True, values_only=True)) == ["similar_slags", "lookup"]
+    form = _form(about_my_slag=True, values_only=True)
+    assert _plan(form) == ["similar_slags", "lookup", "paper_search"]
 
 
 def test_a_reasoning_question_about_my_slag_also_searches_the_papers():
     assert _plan(_form(about_my_slag=True)) == ["similar_slags", "lookup", "paper_search"]
 
 
-def test_a_values_only_question_looks_up_values_with_its_filters():
-    assert _plan(_form(properties=[STRENGTH], values_only=True), None) == ["lookup"]
+def test_a_values_only_question_looks_up_values_and_still_searches_the_papers():
+    # The tables can't tell which study a question means, so the papers are always searched
+    form = _form(properties=[STRENGTH], values_only=True)
+    assert _plan(form, None) == ["lookup", "paper_search"]
 
 
 def test_a_question_not_marked_values_only_searches_the_papers_too():
@@ -52,7 +56,7 @@ def test_a_question_not_marked_values_only_searches_the_papers_too():
 
 def test_filters_alone_are_enough_for_a_lookup():
     over_40 = ColumnFilter(column=STRENGTH, op=">", value=40.0)
-    assert _plan(_form(filters=[over_40], values_only=True), None) == ["lookup"]
+    assert _plan(_form(filters=[over_40], values_only=True), None) == ["lookup", "paper_search"]
 
 
 def test_a_reasoning_question_with_no_columns_only_searches_the_papers():
@@ -73,7 +77,7 @@ def test_a_slag_type_filter_with_its_columns_still_looks_values_up():
 
 
 def test_a_value_question_with_only_a_slag_type_filter_looks_values_up():
-    assert _plan(_form(filters=[BOF], values_only=True), None) == ["lookup"]
+    assert _plan(_form(filters=[BOF], values_only=True), None) == ["lookup", "paper_search"]
 
 
 def test_paper_search_is_added_once_with_its_notes():
@@ -149,7 +153,7 @@ def test_running_my_slag_looks_up_exactly_the_similar_slags():
     results = run_route(
         "q", plan_route(form, PROFILE, COLUMNS), form, recorder.tools(), COLUMNS, 15
     )
-    assert recorder.asked == [("similar", "EAF"), ("lookup", ["W1"])]
+    assert recorder.asked == [("similar", "EAF"), ("lookup", ["W1"]), ("search", "q")]
     assert results.lookup is not None and len(results.lookup.slags) == 1
 
 
@@ -173,7 +177,8 @@ def test_a_reasoning_question_with_columns_but_no_filters_only_searches_the_pape
 
 
 def test_a_values_only_question_with_columns_but_no_filters_still_looks_values_up():
-    assert _plan(_form(properties=[STRENGTH], values_only=True), None) == ["lookup"]
+    form = _form(properties=[STRENGTH], values_only=True)
+    assert _plan(form, None) == ["lookup", "paper_search"]
 
 
 def test_a_reasoning_question_about_my_slag_still_looks_up_the_similar_slags():
@@ -204,8 +209,8 @@ def _run_values_only(
     return [asked[0] for asked in recorder.asked], results.notes
 
 
-def test_values_from_enough_papers_are_answered_from_the_tables_alone():
-    assert _run_values_only(_lookup_from(["W1", "W2"])) == ([], [])
+def test_values_from_enough_papers_still_search_the_papers_once_without_notes():
+    assert _run_values_only(_lookup_from(["W1", "W2"])) == (["search"], [])
 
 
 def test_values_from_too_few_papers_search_the_papers_too():
@@ -219,3 +224,23 @@ def test_an_asked_column_with_no_values_searches_the_papers_too():
     asked, notes = _run_values_only(_lookup_from(["W1", "W2"]), [STRENGTH, slump])
     assert asked == ["search"]
     assert notes == [f"The extraction tables have no values for {slump}; paper passages were added"]
+
+
+def test_a_bound_on_a_chemistry_value_looks_values_up_even_for_a_reasoning_question():
+    # "Which papers report ladle slag with more than 30% Al2O3?": the tables answer it
+    bound = ColumnFilter(column="feedstock_chemistry.al2o3_pct", op=">", value=30.0)
+    ladle = ColumnFilter(column="feedstock_chemistry.steel_slag_type", op="=", value="Ladle")
+
+    assert _plan(_form(filters=[ladle, bound]), None) == ["lookup", "paper_search"]
+    assert _plan(_form(filters=[ladle]), None) == ["paper_search"]  # no bound: papers only
+
+
+def test_paper_details_asked_for_fall_back_to_the_bounded_chemistry_column():
+    # "Which papers report ladle slag with more than 30% Al2O3?" asks for titles, which the
+    # lookup's sheets don't hold: keep the Al2O3 rows instead of dropping every row
+    al2o3 = "feedstock_chemistry.al2o3_pct"
+    bound = ColumnFilter(column=al2o3, op=">", value=30.0)
+    form = _form(properties=["scientific_literature.title"], filters=[bound], values_only=True)
+
+    assert lookup_properties(form, COLUMNS) == [al2o3]
+    assert lookup_properties(_form(properties=[STRENGTH]), COLUMNS) == [STRENGTH]

@@ -338,8 +338,8 @@ question_routing:
   # fill rate) and the rest are dropped, with a note saying how many
   passages_max_chars: 12000
   tables_max_chars: 18000
-  # A values-only question whose table values come from fewer papers than this, or that has
-  # an asked-for column with no values, searches the papers too instead of answering thinly
+  # Every question searches the papers too. Table values from fewer papers than this, or an
+  # asked-for column with no values, add a note saying the tables are thin
   min_lookup_papers: 2
 
 extraction_judge:

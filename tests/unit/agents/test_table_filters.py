@@ -147,3 +147,33 @@ def test_ids_count_only_where_the_other_sheet_uses_them():
     assert is_linked(mine, same_mix, [same_mix, other_mix])
     assert not is_linked(mine, other_mix, [same_mix, other_mix])
     assert is_linked(mine, other_mix, [other_mix])  # the sheet never uses M20
+
+
+CR2O3 = "feedstock_chemistry.cr2o3_pct"
+
+
+def test_trace_oxides_are_columns_reported_under_trace_elements():
+    by_name = {column.name: column for column in COLUMNS}
+
+    for oxide in ("cr2o3_pct", "v2o5_pct"):
+        column = by_name[f"feedstock_chemistry.{oxide}"]
+        assert column.trace_oxide == oxide
+        assert (column.sheet, column.header, column.unit) == (CHEMISTRY, "Trace_Elements", "%")
+
+
+def test_a_trace_oxide_bound_keeps_the_slags_whose_catalogue_value_meets_it():
+    def slag(label: str, cr2o3: float | None) -> SlagEvidence:
+        oxides = {"cao_pct": 45.0} | ({"cr2o3_pct": cr2o3} if cr2o3 is not None else {})
+        entry = SlagCatalogueEntry(
+            label, "MAT-0001", None, "Stainless Steel", oxides, (), 95.0, True, (), None
+        )
+        rows = {CHEMISTRY: [_row(CHEMISTRY, Trace_Elements=f"Cr2O3: {cr2o3}%")]}
+        return SlagEvidence(label, entry, None, rows)
+
+    lookup = SlagLookup([slag("S1", 9.9), slag("S2", 2.1), slag("S3", None)], [], [])
+    condition = ColumnFilter(column=CR2O3, op=">", value=5.0)
+
+    kept = filter_lookup(lookup, [condition], [CR2O3], COLUMNS)
+
+    assert [s.label for s in kept.slags] == ["S1"]
+    assert kept.slags[0].rows_by_sheet[CHEMISTRY][0].values["Trace_Elements"] == "Cr2O3: 9.9%"

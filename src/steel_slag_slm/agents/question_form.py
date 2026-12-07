@@ -26,6 +26,9 @@ FilterOp = Literal["=", "<", ">", "between", "contains"]
 # Sheets whose columns a question can ask about; sheet 9 only records where values were found
 _ASKABLE_SHEETS = SHEET_TABLES[:-1]
 _CHEMISTRY_SHEET = "2 Feedstock Chemistry"
+_TRACE_ELEMENTS = "Trace_Elements"
+# Oxides papers report only in the trace-element list, yet questions filter on ("> 5% Cr2O3")
+TRACE_OXIDES = ("cr2o3_pct", "v2o5_pct")
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +41,9 @@ class FormColumn:
     unit: str | None  # None for a text column
     allowed_values: tuple[str, ...]  # the controlled vocabulary, if the column has one
     seen_values: tuple[str, ...] = ()  # values the tables hold now, for short text columns
+    # Catalogue oxide read from the Trace_Elements text (e.g. cr2o3_pct), for oxides the
+    # chemistry sheet has no column of its own; filters compare the catalogue's wt%
+    trace_oxide: str | None = None
 
     @property
     def known_values(self) -> tuple[str, ...]:
@@ -77,26 +83,46 @@ def sheet_alias(sheet_table: SheetTable) -> str:
 
 
 def form_columns(sheet_tables: tuple[SheetTable, ...] = _ASKABLE_SHEETS) -> list[FormColumn]:
-    """Every data column of the given sheets, in workbook order."""
-    return [
-        FormColumn(
-            name=f"{sheet_alias(table)}.{to_column_name(header)}",
-            sheet=table.sheet,
-            header=header,
-            unit=column_unit(header),
-            allowed_values=ALLOWED_VALUES.get(header, ()),
-        )
-        for table in sheet_tables
-        for header in data_columns(table)
-    ]
+    """Every data column of the given sheets, in workbook order, with the trace oxides
+    (Cr2O3, V2O5) right after the chemistry sheet's own columns."""
+    columns = []
+    for table in sheet_tables:
+        columns += [
+            FormColumn(
+                name=f"{sheet_alias(table)}.{to_column_name(header)}",
+                sheet=table.sheet,
+                header=header,
+                unit=column_unit(header),
+                allowed_values=ALLOWED_VALUES.get(header, ()),
+            )
+            for header in data_columns(table)
+        ]
+        if table.sheet == _CHEMISTRY_SHEET:
+            columns += [_trace_oxide_column(table, oxide) for oxide in TRACE_OXIDES]
+    return columns
+
+
+def _trace_oxide_column(table: SheetTable, oxide: str) -> FormColumn:
+    # Rows hold the value inside Trace_Elements, so that is the header they report it under
+    return FormColumn(
+        name=f"{sheet_alias(table)}.{oxide}",
+        sheet=table.sheet,
+        header=_TRACE_ELEMENTS,
+        unit="%",
+        allowed_values=(),
+        trace_oxide=oxide,
+    )
 
 
 def add_seen_values(
     columns: list[FormColumn], seen: Mapping[tuple[str, str], tuple[str, ...]]
 ) -> list[FormColumn]:
-    """The columns with the values the tables hold, keyed by (sheet, header)."""
+    """The columns with the values the tables hold, keyed by (sheet, header); a trace oxide
+    is a number, so it takes none of the Trace_Elements text."""
     return [
-        replace(column, seen_values=seen.get((column.sheet, column.header), ()))
+        column
+        if column.trace_oxide
+        else replace(column, seen_values=seen.get((column.sheet, column.header), ()))
         for column in columns
     ]
 
@@ -129,7 +155,7 @@ def move_stated_oxides(form: QuestionForm, columns: list[FormColumn]) -> Questio
         if (
             column is not None
             and column.sheet == _CHEMISTRY_SHEET
-            and (oxide := to_column_name(column.header)) in CATALOGUE_OXIDES
+            and (oxide := column.trace_oxide or to_column_name(column.header)) in CATALOGUE_OXIDES
             and condition.op == "="
             and isinstance(value, int | float)
         ):
