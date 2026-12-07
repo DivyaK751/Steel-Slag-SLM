@@ -237,16 +237,25 @@ class GatewayEncoder:
     It must serve the model the index was built with locally (rag.embeddings.Embedder), or the
     vectors are not comparable. The gateway returns unit-length vectors, so none are rescaled;
     any query prefix is the caller's to add.
+
+    Given the dimension (e.g. the saved index's), it never asks the gateway for it, and every
+    reply is checked against it instead.
     """
 
-    def __init__(self, settings: LlmGatewaySettings, model: str, client: OpenAI | None = None):
+    def __init__(
+        self,
+        settings: LlmGatewaySettings,
+        model: str,
+        client: OpenAI | None = None,
+        dimension: int | None = None,
+    ):
         self.model = model
         self._client = client or connect(settings)
-        self._dimension: int | None = None
+        self._dimension = dimension
 
     @property
     def dimension(self) -> int:
-        """The vectors' length, asked of the gateway once by embedding one word."""
+        """The vectors' length; unless given, asked of the gateway once by embedding one word."""
         if self._dimension is None:
             self._dimension = int(self.encode(["dimension"]).shape[1])
         return self._dimension
@@ -267,4 +276,10 @@ class GatewayEncoder:
         rows = sorted(response.data, key=lambda row: row.index)
         if [row.index for row in rows] != list(range(len(texts))):
             raise ValueError(f"{self.model} returned {len(rows)} vectors for {len(texts)} texts")
-        return np.asarray([row.embedding for row in rows], dtype=np.float32)
+        vectors = np.asarray([row.embedding for row in rows], dtype=np.float32)
+        if self._dimension is not None and vectors.shape[1] != self._dimension:
+            raise ValueError(
+                f"{self.model} returned {vectors.shape[1]}-dim vectors; "
+                f"the index holds {self._dimension}-dim ones"
+            )
+        return vectors

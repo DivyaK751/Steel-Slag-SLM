@@ -132,3 +132,17 @@ def test_caption_chunks_saved_as_figure_caption_load_as_figures(fake_drive, keyw
     loaded = embedding_store.load_store(None, "parsed", "model-a", keyword_encoder.dimension)
 
     assert loaded.chunks[0].kind == "figure"
+
+
+def test_load_without_a_dimension_takes_the_saved_one(fake_drive, keyword_encoder):
+    embedding_store.save_store(None, "parsed", "model-a", _filled_store(keyword_encoder))
+
+    loaded = embedding_store.load_store(None, "parsed", "model-a", None)
+
+    assert loaded.dimension == keyword_encoder.dimension
+    assert loaded.chunks == CHUNKS
+
+
+def test_load_without_a_dimension_needs_a_saved_index(fake_drive):
+    with pytest.raises(ValueError, match="no search index is saved"):
+        embedding_store.load_store(None, "parsed", "model-a", None)
