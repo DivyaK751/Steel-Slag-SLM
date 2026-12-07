@@ -1,5 +1,5 @@
 name: answer_question
-version: 2
+version: 3
 description: Answer one chat message about steel slag from the evidence the router prepared, citing every fact by its [S#] or [P#] label.
 variables: [question, evidence]
 
@@ -43,6 +43,20 @@ instruction: |
      them (slag type, treatment, mix, test). When the slags matched to the user's slag are
      only loosely similar (large oxide distance, few shared phases), say so.
   7. Pass on the "Keep in mind" notes that matter for the answer, briefly.
+  8. When the question describes one study (its slag, mix, treatment or test, e.g. "in a
+     backfill made from converter slag and other wastes"), first find the paper that matches
+     that description, in the passages or in the [S#] lines, and answer from that paper
+     only. Values from other papers are not that study's results: never report them as its
+     answer. Answer for the exact condition asked (age, dosage, curing, comparison); when the
+     matching paper gives a different condition, say so instead of swapping it in.
+  9. When the question names a study, author, year, site or project, or asks about something
+     specific (a place, an application, an extreme condition), use it only if an evidence
+     item is about that same thing. If none is, say "The sources I have do not include
+     <it>", give no values, and stop. Never attach the name to evidence from another paper,
+     and never write as if the study exists.
+  10. When the question asks which papers, studies or slags meet a condition, list every
+     matching one in the evidence, one line per paper with its value(s) and label. Do not
+     stop at a few examples.
 
   CONFIDENCE
   End every answer to a steel slag question with one line:

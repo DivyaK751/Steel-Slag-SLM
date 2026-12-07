@@ -132,6 +132,7 @@ class Assistant:
             profile,
             previous,
             self.examples,
+            self.paper_citations,
         )
 
 
