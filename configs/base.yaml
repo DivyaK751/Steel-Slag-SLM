@@ -526,9 +526,13 @@ llm_gateway:
       request: {chat_template_kwargs: {enable_thinking: false}}
       thinking_request: {chat_template_kwargs: {enable_thinking: true}}
       health_check: true  # our own vLLM server, which may be down
-    # The team's fine-tuned Qwen3 8B, also on vLLM; fine-tuned without thinking
-    qwen3-8b-ft:
-      label: Qwen3 8B (fine-tuned)
+    # The team's fine-tuned Qwen3 8B versions, also on vLLM; fine-tuned without thinking
+    qwen3-8b-ft-v1:
+      label: Qwen3 8B (fine-tuned v1)
+      request: {chat_template_kwargs: {enable_thinking: false}}
+      health_check: true
+    qwen3-8b-ft-v2:
+      label: Qwen3 8B (fine-tuned v2)
       request: {chat_template_kwargs: {enable_thinking: false}}
       health_check: true
 

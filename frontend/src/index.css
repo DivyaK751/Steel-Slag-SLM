@@ -167,7 +167,7 @@ a.source-pill:hover { border-color: var(--accent-border); }
 .composer { padding: 0.75rem 0.9rem 0.6rem; background: var(--surface); border: 1px solid var(--border); border-radius: 1rem; box-shadow: 0 2px 10px rgb(0 0 0 / 0.04); }
 .composer:focus-within { border-color: var(--accent-border); box-shadow: 0 0 0 3px var(--accent-soft); }
 .composer textarea { width: 100%; padding: 0.2rem; resize: none; font: inherit; color: inherit; background: none; border: none; outline: none; }
-.composer-bar { display: flex; align-items: center; gap: 0.5rem; }
+.composer-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; } /* wraps only when the window is too narrow for one row */
 .icon-button { display: grid; place-items: center; padding: 0.4rem; background: none; border: none; border-radius: 0.5rem; }
 .model-select { position: relative; display: flex; align-items: center; }
 .model-select select { padding: 0.35rem 1.8rem 0.35rem 0.6rem; font: inherit; color: inherit; appearance: none; cursor: pointer; background: none; border: none; border-radius: 0.5rem; }
@@ -331,15 +331,6 @@ a.source-pill:hover { border-color: var(--accent-border); }
   .welcome p { margin-bottom: 1rem; }
   .disclaimer { margin-bottom: calc(0.6rem + env(safe-area-inset-bottom)); }
 
-  /* Composer: both model menus share the first row; attach, thinking and send sit below */
-  .composer { padding: 0.6rem 0.7rem 0.5rem; }
-  .composer-bar { flex-wrap: wrap; gap: 0.25rem 0.4rem; }
-  .model-select { flex: 1 1 40%; min-width: 0; }
-  .model-select select { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .icon-button { order: 1; }
-  .thinking-switch { order: 2; }
-  .send-button { order: 3; }
-
   /* Knowledge sources and slag profiles */
   .page { padding: 1.25rem 1rem calc(1.5rem + env(safe-area-inset-bottom)); }
   .page-header { flex-wrap: wrap; align-items: flex-start; margin-bottom: 1.25rem; }
@@ -361,6 +352,18 @@ a.source-pill:hover { border-color: var(--accent-border); }
   .paper-facts dd { margin-bottom: 0.5rem; }
   .profile-card { padding: 1rem; }
   .oxide-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Phones only (touch, narrow): both model menus share the first row; attach, thinking and send
+   sit below. Desktop windows keep the one-row bar at any width. */
+@media (max-width: 768px) and (pointer: coarse) {
+  .composer { padding: 0.6rem 0.7rem 0.5rem; }
+  .composer-bar { flex-wrap: wrap; gap: 0.25rem 0.4rem; }
+  .model-select { flex: 1 1 40%; min-width: 0; }
+  .model-select select { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .icon-button { order: 1; }
+  .thinking-switch { order: 2; }
+  .send-button { order: 3; }
 }
 
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
