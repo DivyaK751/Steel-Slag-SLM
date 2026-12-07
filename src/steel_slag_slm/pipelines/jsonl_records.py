@@ -23,10 +23,14 @@ def done_ids(output_dir: Path) -> set[str]:
 
 
 def read_records(output_dir: Path) -> list[dict[str, Any]]:
-    """Every record written to output_dir so far (none if it doesn't exist)."""
+    """Every record written to output_dir so far (none if it doesn't exist).
+
+    Hidden files are skipped: a tar made on a Mac adds "._W123.jsonl" metadata files.
+    """
     return [
         json.loads(line)
         for path in sorted(output_dir.glob("*.jsonl"))
+        if not path.name.startswith(".")
         for line in path.read_text(encoding="utf-8").splitlines()
         if line
     ]
@@ -37,6 +41,8 @@ def remove_records(output_dir: Path, ids: set[str]) -> int:
     again; returns how many were removed."""
     removed = 0
     for path in sorted(output_dir.glob("*.jsonl")):
+        if path.name.startswith("."):
+            continue
         lines = [line for line in path.read_text(encoding="utf-8").splitlines() if line]
         kept = [line for line in lines if json.loads(line)["id"] not in ids]
         if len(kept) < len(lines):

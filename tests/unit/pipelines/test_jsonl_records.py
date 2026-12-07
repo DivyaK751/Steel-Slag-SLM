@@ -40,3 +40,10 @@ def test_removed_records_are_gone_and_the_others_kept(tmp_path: Path) -> None:
 
     assert remove_records(tmp_path, {"b", "x"}) == 1
     assert done_ids(tmp_path) == {"a", "c"}
+
+
+def test_mac_metadata_files_are_skipped(tmp_path: Path) -> None:
+    (tmp_path / "W1.jsonl").write_text('{"id": "a"}\n', encoding="utf-8")
+    (tmp_path / "._W1.jsonl").write_bytes(b"\x00\x05\x16\x07\xa3 not utf-8")
+
+    assert done_ids(tmp_path) == {"a"}
