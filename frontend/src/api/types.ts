@@ -166,6 +166,9 @@ export interface ModelInfo {
   supports_thinking: boolean
 }
 
+// GET /models/health: whether each health-checked model (the Qwens) answered, by its id
+export type ModelHealth = Record<string, boolean>
+
 export interface ModelOptions {
   models: ModelInfo[]
   reader_default: string

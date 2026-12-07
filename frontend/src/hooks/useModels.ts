@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react'
 
-import { ApiStartingError, fetchModels } from '../api/models'
-import type { ModelChoice, ModelInfo } from '../api/types'
+import { ApiStartingError, fetchModelHealth, fetchModels, keepUsable } from '../api/models'
+import type { ModelChoice, ModelHealth, ModelInfo } from '../api/types'
 
 const RETRY_MS = 3000
 const MAX_TRIES = 60 // about 3 minutes
 
-/** The Reader and Writer pickers: the gateway's models, the picks, and the Thinking switch. */
+/** The Reader and Writer pickers: the gateway's models, which are down, the picks, and the
+ * Thinking switch. The Qwen models are health-checked once per page load. */
 export function useModels() {
   const [models, setModels] = useState<ModelInfo[]>([])
+  const [health, setHealth] = useState<ModelHealth>({})
   const [readerId, setReaderId] = useState('')
   const [writerId, setWriterId] = useState('')
   const [isThinking, setIsThinking] = useState(false)
@@ -28,6 +30,13 @@ export function useModels() {
           setModels(options.models)
           setReaderId(options.reader_default)
           setWriterId(options.answer_default)
+          // Asked once the API answers; a pick on a model that is down moves to one that is up
+          void fetchModelHealth().then((checked) => {
+            if (!isActive) return
+            setHealth(checked)
+            setReaderId((id) => keepUsable(id, options.models, checked))
+            setWriterId((id) => keepUsable(id, options.models, checked))
+          })
         })
         .catch((error: Error) => {
           if (!isActive) return
@@ -58,6 +67,7 @@ export function useModels() {
 
   return {
     models,
+    health,
     readerId,
     writerId,
     writerLabel: writer?.label ?? 'Assistant',

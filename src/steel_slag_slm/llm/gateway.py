@@ -146,6 +146,19 @@ class GatewayClient:
             raise ValueError(f"{self.model} answered with {type(answer).__name__}, not an object")
         return answer
 
+    def ping(self, timeout_s: float) -> bool:
+        """Whether the model answers a one-token request within timeout_s, with no retries."""
+        try:
+            self._client.with_options(timeout=timeout_s, max_retries=0).chat.completions.create(
+                model=self.model,
+                messages=[{"role": "user", "content": "ping"}],
+                max_tokens=1,
+                extra_body=self._extra_body,
+            )
+        except Exception:  # any failure (timeout, 5xx, connection refused) means not healthy
+            return False
+        return True
+
     def stream_text(
         self,
         system: str,

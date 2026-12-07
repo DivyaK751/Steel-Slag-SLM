@@ -318,3 +318,17 @@ def test_the_encoder_asks_the_gateway_for_its_dimension_once() -> None:
     assert encoder.dimension == 3
     assert encoder.dimension == 3
     assert len(sent) == 1
+
+
+def test_ping_is_true_when_the_model_answers_one_token() -> None:
+    client, sent = _client("qwen", _reply("ok"))
+
+    assert client.ping(timeout_s=1) is True
+    assert sent[0]["max_tokens"] == 1
+    assert sent[0]["chat_template_kwargs"] == QWEN_EXTRA["chat_template_kwargs"]
+
+
+def test_ping_is_false_when_the_gateway_fails() -> None:
+    client, _ = _client("qwen", lambda request: httpx.Response(503, json={"error": "down"}))
+
+    assert client.ping(timeout_s=1) is False

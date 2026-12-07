@@ -499,6 +499,8 @@ class GatewayModel(BaseModel):
     request: dict[str, Any] = {}  # e.g. Qwen's chat_template_kwargs; {} for none
     # Sent instead of request when the user turns thinking on; None: thinking can't be switched
     thinking_request: dict[str, Any] | None = None
+    # Pinged each time the chat page loads (GET /models/health); greyed out if it doesn't answer
+    health_check: bool = False
 
     @property
     def supports_thinking(self) -> bool:
@@ -511,6 +513,7 @@ class LlmGatewaySettings(BaseModel):
     base_url: str
     api_key: SecretStr
     timeout_s: float
+    health_check_timeout_s: float = 10  # how long a health ping waits for a reply
     reader_model: str  # reads a question into a form
     answer_model: str  # writes the answer from the evidence
     models: dict[str, GatewayModel]  # every model the gateway serves, by its LiteLLM name
