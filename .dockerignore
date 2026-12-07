@@ -4,6 +4,7 @@
 .env.*
 *.json.key
 service_account*.json
+gha-creds-*.json
 /.git
 /.github
 /.claude

@@ -10,6 +10,8 @@ __pycache__/
 /models/
 *.json.key
 service_account*.json
+# Written into the checkout by the GitHub Actions Google sign-in (deploy_chat.yml)
+gha-creds-*.json
 /reports/evaluation/
 /reports/extraction/
 /reports/extraction_eval/
