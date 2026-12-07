@@ -1,23 +1,24 @@
-# Only what the Dockerfile copies is needed; above all, no secrets or local data in the image
-.env
+# Only what the Dockerfile copies is needed; above all, no secrets or local data in the image.
+# Top-level folders are anchored with / so gcloud (.gcloudignore) does not also skip src/*/data
+/.env
 .env.*
 *.json.key
 service_account*.json
-.git
-.github
-.claude
-.venv
+/.git
+/.github
+/.claude
+/.venv
 **/__pycache__
-.mypy_cache
-.pytest_cache
-.ruff_cache
+/.mypy_cache
+/.pytest_cache
+/.ruff_cache
 **/node_modules
-frontend/dist
-data
-models
-notebooks
-reports
-human_extracted_data
-docs
-scripts
-tests
+/frontend/dist
+/data
+/models
+/notebooks
+/reports
+/human_extracted_data
+/docs
+/scripts
+/tests
