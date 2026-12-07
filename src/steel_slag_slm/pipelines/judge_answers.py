@@ -13,8 +13,12 @@ from google.adk.runners import Runner
 from google.genai.errors import APIError
 
 from steel_slag_slm.agents.answer_judge import format_judge_input
-from steel_slag_slm.agents.runner import gather_bounded, run_structured_with_usage
-from steel_slag_slm.config import AnswerQuestion, TokenPrices
+from steel_slag_slm.agents.runner import (
+    StructuredAnswer,
+    gather_bounded,
+    run_structured_with_usage,
+)
+from steel_slag_slm.config import AnswerQuestion, RateLimitRetry, TokenPrices
 from steel_slag_slm.exceptions import AgentOutputError
 from steel_slag_slm.llm.pricing import gemini_cost_usd
 from steel_slag_slm.llm.prompts import PromptTemplate
@@ -54,6 +58,31 @@ def read_judged(path: Path) -> set[str]:
     return {item.question_id for item in read_judgements(path)}
 
 
+async def _judge_call(
+    runner: Runner, message: str, timeout_s: float, retry: RateLimitRetry, name: str
+) -> StructuredAnswer[AnswerJudgement]:
+    """One judge call, tried again after a wait while Gemini answers 429 (quota used up)."""
+    for attempt in range(1, retry.attempts + 1):
+        try:
+            return await asyncio.wait_for(
+                run_structured_with_usage(runner, message, AnswerJudgement), timeout_s
+            )
+        except APIError as error:
+            if error.code != 429:
+                raise
+            logger.info(
+                "Rate limited judging %s, waiting %.0f s (retry %d of %d)",
+                name,
+                retry.wait_s,
+                attempt,
+                retry.attempts,
+            )
+            await asyncio.sleep(retry.wait_s)
+    return await asyncio.wait_for(
+        run_structured_with_usage(runner, message, AnswerJudgement), timeout_s
+    )
+
+
 async def judge_one(
     runner: Runner,
     question: AnswerQuestion,
@@ -62,13 +91,14 @@ async def judge_one(
     judge_model: str,
     prices: TokenPrices,
     timeout_s: float,
+    retry: RateLimitRetry,
 ) -> JudgedAnswer:
     """Judge one answer; a failed call is recorded with what it still cost, not raised."""
     message = format_judge_input(question, record, prompt)
     base = JudgedAnswer(question_id=question.id, setup=record.setup, judge_model=judge_model)
     try:
-        answer = await asyncio.wait_for(
-            run_structured_with_usage(runner, message, AnswerJudgement), timeout_s
+        answer = await _judge_call(
+            runner, message, timeout_s, retry, f"{record.setup}/{question.id}"
         )
     except _PER_CALL_ERRORS as error:
         usage = error.usage if isinstance(error, AgentOutputError) else None
@@ -99,6 +129,7 @@ async def run_judging(
     prices: TokenPrices,
     max_concurrency: int,
     timeout_s: float,
+    retry: RateLimitRetry,
     output_path: Path,
 ) -> list[JudgedAnswer]:
     """Judge every answer of a known question not yet judged in output_path; append each."""
@@ -112,7 +143,14 @@ async def run_judging(
 
         async def judge_and_save(record: AnswerRecord) -> JudgedAnswer:
             judged = await judge_one(
-                runner, by_id[record.question_id], record, prompt, judge_model, prices, timeout_s
+                runner,
+                by_id[record.question_id],
+                record,
+                prompt,
+                judge_model,
+                prices,
+                timeout_s,
+                retry,
             )
             output.write(judged.model_dump_json() + "\n")  # one event loop: writes never overlap
             output.flush()

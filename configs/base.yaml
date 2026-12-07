@@ -567,6 +567,8 @@ answer_judge:
   temperature: 0.0
   max_concurrency: 4
   call_timeout_s: 300
+  # Pro preview has a small per-minute quota: on a 429, wait for it to refill and try again
+  rate_limit_retry: {attempts: 5, wait_s: 60}
   # US$ per 1M tokens (thinking billed as output); only these models can be the judge
   prices:
     gemini-3.8-flash: {input: 0.75, cached_input: 0.075, output: 3.75}  # 1.50 / 7.50 from 2027

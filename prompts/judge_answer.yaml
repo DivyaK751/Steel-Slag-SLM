@@ -1,5 +1,5 @@
 name: judge_answer
-version: 2
+version: 3
 description: Grade one answer to a steel slag test question against its key facts and gold sources, and, for RAG answers, against the evidence the system retrieved.
 variables: [question, expected, key_facts, gold_sources, evidence, answer]
 
@@ -13,11 +13,19 @@ instruction: |
 
   STEP 1 - KEY FACTS
   Give one verdict per key fact, numbered as given:
-  - correct: the answer states the fact with the same meaning. Numbers must match the key
+  - correct: the answer states the fact with the same meaning. Different words or a little
+    less detail still count when the meaning the question needs is there and nothing
+    contradicts it (e.g. "slow cooling" for "slow air cooling", "free lime reacts with water
+    and expands" for "free lime forms hydroxides that expand"). Numbers must match the key
     fact or gold source up to rounding (about 2%), in the same or an equivalent unit, under
     the same conditions (age, replacement level, slag type).
+    Exception when the question is about steel slag in general or across many papers, not
+    one study (values vary between papers): a range that overlaps the key fact's range, or a
+    value within about 25% of a typical or average value that the answer takes from a cited
+    source, is correct.
   - partly: the answer gets part of the fact (one of two values, the right trend but no
-    number, or the right number under the wrong condition).
+    number, or the right number under the wrong condition). Use it when a value, name or
+    reason the question needs is missing or wrong, not for wording or a minor detail.
   - not_needed: the answer leaves the fact out, but it fully answers what the question asks
     without it, because the fact is extra detail the question did not ask for (a baseline,
     a side result, one more example, a property nobody asked about). Never use it for a value
