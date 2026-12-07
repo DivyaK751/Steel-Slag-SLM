@@ -1,0 +1,83 @@
+name: Deploy chat
+
+# Every push to main that touches the chat's code tests it, then rolls it out to Cloud Run
+# (docs/deploy.md). Only the code changes: the service keeps its settings, which
+# scripts/deploy.sh sets when run by hand. Also startable by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "backend/**"
+      - "frontend/**"
+      - "configs/**"
+      - "prompts/**"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "Dockerfile"
+      - ".dockerignore"
+      - ".gcloudignore"
+      - "scripts/deploy.sh"
+      - ".github/workflows/deploy_chat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One rollout at a time, in push order; a newer push waits rather than cancelling one midway
+concurrency:
+  group: deploy-chat
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      # The image's dependencies only: the indexing group (torch, CUDA) is several GB
+      - run: uv sync --locked --no-group indexing
+      # The skipped files test the PDF and indexing tools, which need that group and are not
+      # part of the deployed chat
+      - name: Python tests
+        run: >
+          uv run --no-sync pytest -q
+          --ignore=tests/unit/data/test_figure_detection.py
+          --ignore=tests/unit/data/test_figure_rendering.py
+          --ignore=tests/unit/data/test_pdf_pages.py
+          --ignore=tests/unit/data/test_pdf_parsing.py
+          --ignore=tests/unit/data/test_pdf_parsing_figures.py
+          --ignore=tests/unit/pipelines/test_extract_figures.py
+          --ignore=tests/unit/pipelines/test_parse_pdfs.py
+          --ignore=tests/unit/rag/test_token_budget.py
+          --ignore=tests/unit/test_cli.py
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Frontend lint, tests and build
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run lint
+          npm test
+          npm run build
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write  # keyless sign-in to Google Cloud (Workload Identity Federation)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/168975889494/locations/global/workloadIdentityPools/github/providers/steel-slag-slm
+          service_account: github-deployer@lakshya-capstone.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v2
+      - name: Build and roll out
+        run: scripts/deploy.sh --image-only

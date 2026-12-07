@@ -29,6 +29,26 @@ search index from Drive, and Cloud Run switches traffic once it listens.
 gcloud run services logs tail steel-slag-chat --project lakshya-capstone --region us-central1
 ```
 
+## Automatic deploys (GitHub Actions)
+
+`.github/workflows/deploy_chat.yml` runs on every push to `main` that touches the chat's code
+(`src/`, `backend/`, `frontend/`, `configs/`, `prompts/`, the lockfile or the build files). It
+can also be started by hand from the Actions tab.
+
+1. **test:** the Python tests and the frontend's lint, tests and build. A failure stops the
+   rollout. The test files for the PDF and indexing tools are skipped, because they need the
+   several-GB indexing group, which the image does not include.
+2. **deploy:** `scripts/deploy.sh --image-only`. It builds the image and rolls it out, keeping
+   the service's env vars, secrets, scaling and public access as they are.
+
+Settings change only when someone runs `scripts/deploy.sh` (without `--image-only`) by hand. That
+is also the way to deploy a branch before it merges.
+
+GitHub signs in to Google Cloud with Workload Identity Federation, so it stores no key. Only
+pushes to `main` of `DivyaK751/Steel-Slag-SLM` can sign in, and they act as
+`github-deployer@lakshya-capstone.iam.gserviceaccount.com`, which can build and roll out but
+read no data.
+
 ## Why one instance
 
 Chat sessions (the last question's form, the slag profile) live in the server's memory
@@ -68,6 +88,38 @@ gcloud projects add-iam-policy-binding $P --member="serviceAccount:$SA" \
 printf '%s' "<the LiteLLM key>" | gcloud secrets create llm-gateway-key --data-file=- --project $P
 gcloud secrets add-iam-policy-binding llm-gateway-key --project $P \
   --member="serviceAccount:$SA" --role=roles/secretmanager.secretAccessor
+```
+
+For the automatic deploys (GitHub Actions), also in `lakshya-capstone`:
+
+```bash
+P=lakshya-capstone; PN=168975889494; REPO=DivyaK751/Steel-Slag-SLM
+DEPLOYER=github-deployer@$P.iam.gserviceaccount.com
+
+gcloud services enable iamcredentials.googleapis.com sts.googleapis.com --project $P
+gcloud iam service-accounts create github-deployer --display-name="GitHub deploys" --project $P
+for role in roles/run.developer roles/cloudbuild.builds.editor roles/viewer \
+    roles/serviceusage.serviceUsageConsumer; do
+  gcloud projects add-iam-policy-binding $P --member="serviceAccount:$DEPLOYER" --role=$role
+done
+gcloud storage buckets add-iam-policy-binding gs://${P}_cloudbuild \
+  --member="serviceAccount:$DEPLOYER" --role=roles/storage.admin   # uploads the build source
+gcloud storage buckets add-iam-policy-binding gs://$PN-us-central1-cloudbuild-logs \
+  --member="serviceAccount:$DEPLOYER" --role=roles/storage.objectViewer   # streams build logs
+for sa in steel-slag-chat@$P.iam.gserviceaccount.com $PN-compute@developer.gserviceaccount.com; do
+  gcloud iam service-accounts add-iam-policy-binding $sa --project $P \
+    --member="serviceAccount:$DEPLOYER" --role=roles/iam.serviceAccountUser
+done
+
+gcloud iam workload-identity-pools create github --location=global --project $P
+gcloud iam workload-identity-pools providers create-oidc steel-slag-slm \
+  --location=global --workload-identity-pool=github --project $P \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping=google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref \
+  --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main'"
+gcloud iam service-accounts add-iam-policy-binding $DEPLOYER --project $P \
+  --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
 ```
 
 Also needed:
