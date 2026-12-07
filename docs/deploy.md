@@ -18,8 +18,8 @@ gcloud auth login            # once per machine
 scripts/deploy.sh            # builds with Cloud Build (no local Docker needed), then deploys
 ```
 
-The script prints the service URL. It reads `DRIVE_FOLDER_ID`, `BIGQUERY_DATA_PROJECT` and
-`LLM_GATEWAY_URL` from your environment or `.env`. The gateway key never leaves Secret
+The script prints the service URL. It reads `DRIVE_FOLDER_ID`, `BIGQUERY_DATA_PROJECT`,
+`BIGQUERY_PAPERS_TABLE` and `LLM_GATEWAY_URL` from your environment or `.env`. The gateway key never leaves Secret
 Manager. Images are tagged with the commit; uncommitted changes add `-dirty-<time>` to the tag.
 
 A new version starts while the old one keeps serving. It takes about a minute to load the
@@ -32,7 +32,8 @@ gcloud run services logs tail steel-slag-chat --project lakshya-capstone --regio
 ## Why one instance
 
 Chat sessions (the last question's form, the slag profile) live in the server's memory
-(`backend/sessions.py`). A second instance would not see them, so the service runs
+(`backend/sessions.py`), capped at the 10,000 most recently used. A second instance would not
+see them, so the service runs
 **exactly one instance with one uvicorn worker**: `--min-instances 1 --max-instances 1`.
 One instance serves many people at once (up to 80 concurrent requests), and each answer streams
 in its own thread. To run more instances, move sessions to a shared store first.
@@ -71,7 +72,9 @@ gcloud secrets add-iam-policy-binding llm-gateway-key --project $P \
 
 Also needed:
 - **Drive:** share the team Drive folder (`DRIVE_FOLDER_ID`) with the service account's email
-  as **Viewer**. The chat only reads.
+  as **Viewer**. That is enough while the search index's folders exist. At startup the chat
+  creates them if they are missing, which needs **Editor**, so a renamed or missing index
+  folder makes the service fail to start with a 403 in its logs.
 - **BigQuery data:** the owner of `capstone-project-511200` adds the service account as
   **Reader** on the datasets `steel_slag` and `steel_slag_extraction` (BigQuery console →
   dataset → Sharing → Permissions).
