@@ -262,7 +262,8 @@ def test_llm_gateway_settings_read_models_from_yaml_and_secrets_from_env(
     assert settings.reader_model in settings.models
     assert settings.answer_model in settings.models
     # Only Qwen can switch thinking; Gemini always reasons internally
-    assert [name for name, m in settings.models.items() if m.supports_thinking] == ["qwen3-8b"]
+    thinking_models = [name for name, m in settings.models.items() if m.supports_thinking]
+    assert thinking_models == ["qwen3-8b", "qwen3-8b-ft"]
 
 
 def test_llm_gateway_settings_need_the_gateway_url(monkeypatch: pytest.MonkeyPatch) -> None:
