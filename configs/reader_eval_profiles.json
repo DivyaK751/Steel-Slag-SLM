@@ -1,0 +1,7 @@
+{
+  "eaf": {
+    "steel_slag_type": "EAF",
+    "oxides": {"cao_pct": 32.0, "sio2_pct": 16.0, "al2o3_pct": 6.0, "fe2o3_pct": 28.0, "mgo_pct": 9.0, "mno_pct": 4.5},
+    "mineral_phases": ["Wüstite", "Larnite"]
+  }
+}

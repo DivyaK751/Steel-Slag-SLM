@@ -22,11 +22,15 @@ from steel_slag_slm.agents.answer_writer import TextModel, unknown_citations, wr
 from steel_slag_slm.agents.data_extractor import build_data_extractor_agent
 from steel_slag_slm.agents.extraction_judge import build_adjudicator_agent, build_judge_agent
 from steel_slag_slm.agents.figure_reader import build_figure_reader_agent
+from steel_slag_slm.agents.form_examples import ExamplePicker, load_examples
+from steel_slag_slm.agents.question_form import form_columns
 from steel_slag_slm.agents.relevance_screener import build_screener_agent
 from steel_slag_slm.agents.runner import build_runner
 from steel_slag_slm.agents.table_describer import build_table_describer_agent
 from steel_slag_slm.config import (
     ANSWER_EVAL_PATH,
+    READER_EVAL_PATH,
+    READER_EVAL_PROFILES_PATH,
     RETRIEVAL_EVAL_PATH,
     AnswerSettings,
     DataExtractionSettings,
@@ -49,6 +53,7 @@ from steel_slag_slm.config import (
     load_gcp_settings,
     load_llm_gateway_settings,
     load_pdf_parsing_settings,
+    load_question_routing_settings,
     load_retrieval_eval_set,
     load_screening_settings,
     load_settings,
@@ -95,6 +100,7 @@ from steel_slag_slm.evaluation.extraction_report import (
     write_report,
 )
 from steel_slag_slm.evaluation.figure_checks import total_checks
+from steel_slag_slm.evaluation.reader_checks import summarise
 from steel_slag_slm.evaluation.value_metrics import count_values
 from steel_slag_slm.exceptions import PapersNotFoundError, PromotionError
 from steel_slag_slm.llm.gateway import GatewayClient, GatewayReranker
@@ -113,6 +119,12 @@ from steel_slag_slm.pipelines.evaluate_answers import (
     plain_answerer,
     rag_answerer,
     run_answer_eval,
+)
+from steel_slag_slm.pipelines.evaluate_reader import (
+    build_reader,
+    load_reader_eval,
+    load_test_profiles,
+    run_reader_eval,
 )
 from steel_slag_slm.pipelines.evaluate_retrieval import (
     format_retrieval_report,
@@ -1309,6 +1321,43 @@ def evaluate_answers() -> None:
         output_path = args.out_dir / f"{name}.jsonl"
         count = run_answer_eval(questions, answer, name, setup, output_path)
         print(f"{name}: answered {count} questions -> {output_path}")
+
+
+def evaluate_reader() -> None:
+    """Read and route the reader test set's questions with one model, without running tools."""
+    parser = argparse.ArgumentParser(description=evaluate_reader.__doc__)
+    parser.add_argument("--model", help="gateway model name; default: llm_gateway.reader_model")
+    parser.add_argument("--thinking", action="store_true", help="turn reasoning on (Qwen)")
+    parser.add_argument("--questions", type=Path, default=READER_EVAL_PATH)
+    parser.add_argument("--profiles", type=Path, default=READER_EVAL_PROFILES_PATH)
+    parser.add_argument("--out", type=Path, default=Path("reports/reader_eval/results.jsonl"))
+    args = parser.parse_args()
+    _setup_logging()
+
+    items = load_reader_eval(args.questions)
+    routing = load_question_routing_settings()
+    bank = load_examples(routing.examples_name)
+    copied = {e.message.casefold().strip() for e in bank} & {
+        item["question"].casefold().strip() for item in items
+    }
+    if copied:  # an example equal to a test question would measure memory, not reading
+        raise SystemExit(
+            f"Examples copy test questions; remove them from the bank: {sorted(copied)}"
+        )
+    gateway = load_llm_gateway_settings()
+    model = GatewayClient(gateway, args.model or gateway.reader_model, thinking=args.thinking)
+    picker = ExamplePicker(bank, routing.examples_k, Embedder(load_embedding_settings().model))
+    columns = form_columns()
+    read = build_reader(model, load_prompt(routing.prompt_name), columns, picker)
+    profiles = load_test_profiles(args.profiles)
+    records = []
+    for record in run_reader_eval(items, read, columns, profiles, args.out):
+        records.append(record)
+        mark = "PASS" if record["pass"] else "FAIL"
+        print(f"{mark} {record['id']:>5} {record['seconds']:>5}s  {record['question'][:70]}")
+        for reason in record["failed"]:
+            print(f"           - {reason}")
+    print("\n" + summarise(records))
 
 
 def judge_answers() -> None:

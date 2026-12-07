@@ -13,6 +13,8 @@ CONFIGS_DIR = PROJECT_ROOT / "configs"
 BASE_CONFIG_PATH = CONFIGS_DIR / "base.yaml"
 RETRIEVAL_EVAL_PATH = CONFIGS_DIR / "retrieval_eval.yaml"
 ANSWER_EVAL_PATH = CONFIGS_DIR / "answer_eval.yaml"
+READER_EVAL_PATH = CONFIGS_DIR / "reader_eval.jsonl"
+READER_EVAL_PROFILES_PATH = CONFIGS_DIR / "reader_eval_profiles.json"
 SLAG_REFERENCE_PATH = CONFIGS_DIR / "slag_reference.yaml"
 # Kept outside the repo so a personal Google login can never be committed
 DEFAULT_GOOGLE_TOKEN_PATH = Path.home() / ".config" / "steel_slag_slm" / "google_token.json"
