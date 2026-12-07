@@ -5,6 +5,7 @@ Run with: uv run uvicorn backend.app:app --reload --port 8765
 
 import logging
 from collections.abc import AsyncIterator, Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, get_args
@@ -19,6 +20,7 @@ from backend.sessions import SessionStore
 from steel_slag_slm.config import PROJECT_ROOT, LlmGatewaySettings, load_llm_gateway_settings
 from steel_slag_slm.data.knowledge_sources import page_papers
 from steel_slag_slm.data.slag_catalogue import OXIDE_LABELS
+from steel_slag_slm.llm.gateway import GatewayClient, connect
 from steel_slag_slm.pipelines.answer_message import ChatSession, answer_message
 from steel_slag_slm.pipelines.assistant_setup import ModelChoice, SourceReaders, build_assistant
 from steel_slag_slm.rag.similar_slags import SlagProfile
@@ -34,6 +36,7 @@ from steel_slag_slm.schemas import (
 logger = logging.getLogger(__name__)
 
 AnswerFn = Callable[[str, ChatSession, ModelChoice], Iterator[ChatEvent]]
+PingFn = Callable[[str], bool]  # a model's gateway name -> whether it answers
 
 MAX_PAPERS_PER_PAGE = 100
 MAX_ROWS_PER_PAGE = 100
@@ -86,6 +89,21 @@ class ProfileOptions(BaseModel):
     oxides: list[OxideOption]
 
 
+def gateway_ping(gateway: LlmGatewaySettings) -> PingFn:
+    """Ping models through the gateway, sharing one client (it makes no call until used)."""
+    client = connect(gateway)
+    return lambda model: GatewayClient(gateway, model, client).ping(gateway.health_check_timeout_s)
+
+
+def check_models(gateway: LlmGatewaySettings, ping: PingFn) -> dict[str, bool]:
+    """Ping every health-checked model at once; whether each one answered, by its name."""
+    names = [name for name, model in gateway.models.items() if model.health_check]
+    if not names:
+        return {}
+    with ThreadPoolExecutor(max_workers=len(names)) as pool:
+        return dict(zip(names, pool.map(ping, names), strict=True))
+
+
 def format_sse(event: ChatEvent) -> str:
     """Write one event in the server-sent events format."""
     return f"data: {event.model_dump_json()}\n\n"
@@ -127,17 +145,20 @@ def create_app(
     stats: KnowledgeStats | None = None,
     sources: SourceReaders | None = None,
     frontend_dir: Path | None = None,
+    ping: PingFn | None = None,
 ) -> FastAPI:
     """Build the API. Without an answer function (tests pass a fake), the real assistant is
     built at startup: the search index, models and BigQuery tools, once for every chat.
     Without gateway settings, they are read from base.yaml and .env. stats is what GET /stats
     reports and sources what GET /sources/* list; the real assistant brings its own.
-    frontend_dir, if it exists, is served at / for every path the API routes don't take."""
+    frontend_dir, if it exists, is served at / for every path the API routes don't take.
+    ping says whether a model answers (GET /models/health); by default it asks the gateway."""
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.sessions = SessionStore()
         app.state.gateway = gateway or load_llm_gateway_settings()
+        app.state.ping = ping or gateway_ping(app.state.gateway)
         app.state.stats = stats
         app.state.sources = sources
         if answer:
@@ -175,6 +196,12 @@ def create_app(
             reader_default=gateway.reader_model,
             answer_default=gateway.answer_model,
         )
+
+    # A plain function: FastAPI runs it in a thread, so the pings don't block chats
+    @app.get("/models/health")
+    def models_health(request: Request) -> dict[str, bool]:
+        """Whether each health-checked model (llm_gateway.models[*].health_check) answers."""
+        return check_models(request.app.state.gateway, request.app.state.ping)
 
     @app.get("/stats")
     def knowledge_stats(request: Request) -> KnowledgeStats:

@@ -504,10 +504,12 @@ pricing:
 # URL and key: LLM_GATEWAY_URL and LLM_GATEWAY_KEY in .env
 llm_gateway:
   timeout_s: 120
-  reader_model: qwen3-8b  # reads each question into a form
-  answer_model: qwen3-8b  # writes the answer from the evidence
+  reader_model: gemini-3.8-flash  # reads each question into a form
+  answer_model: gemini-3.8-flash  # writes the answer from the evidence
   # LiteLLM model name -> the chat's label and the extra request fields it needs. Models with
-  # a thinking_request get a working Thinking switch; Gemini always reasons internally
+  # a thinking_request get a working Thinking switch; Gemini always reasons internally.
+  # health_check: true models are pinged when the chat page loads, and greyed out if down
+  health_check_timeout_s: 10
   models:
     # LiteLLM wrongly rejects temperature for these two; this lets it through to Gemini
     gemini-3.5-flash-lite:
@@ -523,10 +525,12 @@ llm_gateway:
       label: Qwen3 8B
       request: {chat_template_kwargs: {enable_thinking: false}}
       thinking_request: {chat_template_kwargs: {enable_thinking: true}}
+      health_check: true  # our own vLLM server, which may be down
     # The team's fine-tuned Qwen3 8B, also on vLLM; fine-tuned without thinking
     qwen3-8b-ft:
       label: Qwen3 8B (fine-tuned)
       request: {chat_template_kwargs: {enable_thinking: false}}
+      health_check: true
 
 # The answer model: writes the chat answer from the evidence (model: llm_gateway.answer_model)
 answer:

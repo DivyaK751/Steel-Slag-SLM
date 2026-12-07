@@ -29,7 +29,8 @@ GATEWAY = LlmGatewaySettings(
     answer_model="gemini",
     models={
         "gemini": GatewayModel(label="Gemini"),
-        "qwen": GatewayModel(label="Qwen", thinking_request={"think": True}),
+        "qwen": GatewayModel(label="Qwen", thinking_request={"think": True}, health_check=True),
+        "qwen-ft": GatewayModel(label="Qwen FT", health_check=True),
     },
 )
 CHOICES: list[ModelChoice] = []  # what each fake_answer call was given
@@ -72,6 +73,15 @@ PAPER = SourcePaper(
     added_at=None,
     passages=12,
 )
+PINGED: list[str] = []  # the models fake_ping was asked about
+
+
+def fake_ping(model: str) -> bool:
+    """Stands in for the gateway: the base Qwen answers, the fine-tuned one is down."""
+    PINGED.append(model)
+    return model == "qwen"
+
+
 ROW_REQUESTS: list[tuple[str, int, int]] = []  # what each fake rows call was given
 
 
@@ -86,7 +96,9 @@ SOURCES = SourceReaders(tables=lambda: [TABLE], papers=lambda: [PAPER], rows=fak
 @pytest.fixture
 def client() -> Iterator[TestClient]:
     CHOICES.clear()
-    app = create_app(answer=fake_answer, gateway=GATEWAY, stats=STATS, sources=SOURCES)
+    app = create_app(
+        answer=fake_answer, gateway=GATEWAY, stats=STATS, sources=SOURCES, ping=fake_ping
+    )
     with TestClient(app) as test_client:  # "with" runs startup
         yield test_client
 
@@ -269,8 +281,16 @@ def test_models_lists_every_configured_model_and_the_defaults(client: TestClient
     assert options["models"] == [
         {"id": "gemini", "label": "Gemini", "supports_thinking": False},
         {"id": "qwen", "label": "Qwen", "supports_thinking": True},
+        {"id": "qwen-ft", "label": "Qwen FT", "supports_thinking": False},
     ]
     assert (options["reader_default"], options["answer_default"]) == ("gemini", "gemini")
+
+
+def test_models_health_pings_only_the_health_checked_models(client: TestClient) -> None:
+    PINGED.clear()
+
+    assert client.get("/models/health").json() == {"qwen": True, "qwen-ft": False}
+    assert sorted(PINGED) == ["qwen", "qwen-ft"]
 
 
 def test_chat_without_models_uses_the_config_defaults(client: TestClient) -> None:

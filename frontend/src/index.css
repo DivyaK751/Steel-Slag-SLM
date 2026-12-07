@@ -171,6 +171,7 @@ a.source-pill:hover { border-color: var(--accent-border); }
 .model-select { position: relative; display: flex; align-items: center; }
 .model-select select { padding: 0.35rem 1.8rem 0.35rem 0.6rem; font: inherit; color: inherit; appearance: none; cursor: pointer; background: none; border: none; border-radius: 0.5rem; }
 .model-select select:hover { background: var(--hover); }
+.model-select option:disabled { color: var(--muted); }
 .model-select svg { position: absolute; right: 0.4rem; pointer-events: none; }
 .model-select-job { padding-left: 0.4rem; font-size: 0.75rem; color: var(--muted); }
 .thinking-switch { display: flex; align-items: center; gap: 0.45rem; padding: 0.35rem 0.5rem; color: var(--muted); background: none; border: none; border-radius: 0.5rem; }

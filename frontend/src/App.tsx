@@ -99,6 +99,7 @@ export default function App() {
               isStreaming={active.isStreaming}
               onStop={() => chats.stop(activeId)}
               models={models.models}
+              health={models.health}
               readerId={models.readerId}
               writerId={models.writerId}
               isThinking={models.isThinking}

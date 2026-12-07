@@ -14,6 +14,9 @@ uv run pytest -m integration tests/integration/test_llm_gateway_live.py  # every
 
 - Models and which job uses which: the `llm_gateway:` section of `configs/base.yaml`. A model
   the gateway adds is one more line under `models:`, with any extra request fields it needs.
+- Models with `health_check: true` (both Qwens) are pinged with a one-token request each time
+  the chat page loads (`GET /models/health`, timeout `health_check_timeout_s`); one that does not
+  answer is greyed out in the Reader and Writer pickers, and a pick on it moves to one that is up.
 - Qwen3 is served by vLLM with `chat_template_kwargs: {enable_thinking: false}`, so it answers
   without a `<think>` block.
 

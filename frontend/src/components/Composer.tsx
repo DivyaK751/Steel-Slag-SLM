@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 
-import type { ModelInfo } from '../api/types'
+import type { ModelHealth, ModelInfo } from '../api/types'
 import { ArrowUpIcon, BrainIcon, ChevronDownIcon, PaperclipIcon } from './Icons'
 
 const THINKING_OFF_HINT = 'Only Qwen can switch thinking; Gemini always reasons internally'
@@ -10,6 +10,7 @@ interface ComposerProps {
   isStreaming: boolean // this chat is answering: the send button becomes Stop
   onStop: () => void
   models: ModelInfo[]
+  health: ModelHealth // false for each model that did not answer its health check
   readerId: string
   writerId: string
   isThinking: boolean
@@ -25,21 +26,25 @@ interface ModelSelectProps {
   job: string
   hint: string
   models: ModelInfo[]
+  health: ModelHealth
   value: string
   onChange: (modelId: string) => void
 }
 
 /** One compact model menu, named for its job (Reader or Writer). */
-function ModelSelect({ job, hint, models, value, onChange }: ModelSelectProps) {
+function ModelSelect({ job, hint, models, health, value, onChange }: ModelSelectProps) {
   return (
     <label className="model-select" title={hint}>
       <span className="model-select-job">{job}</span>
       <select aria-label={`${job} model`} value={value} onChange={(event) => onChange(event.target.value)}>
-        {models.map((model) => (
-          <option key={model.id} value={model.id}>
-            {model.label}
-          </option>
-        ))}
+        {models.map((model) => {
+          const isDown = health[model.id] === false
+          return (
+            <option key={model.id} value={model.id} disabled={isDown} title={isDown ? 'Not responding right now' : undefined}>
+              {isDown ? `${model.label} (unavailable)` : model.label}
+            </option>
+          )
+        })}
       </select>
       <ChevronDownIcon />
     </label>
@@ -48,7 +53,7 @@ function ModelSelect({ job, hint, models, value, onChange }: ModelSelectProps) {
 
 /** The message box: Enter sends, Shift+Enter starts a new line; the models and thinking sit below. */
 export function Composer(props: ComposerProps) {
-  const { isDisabled, isStreaming, models, readerId, writerId, isThinking, canThink } = props
+  const { isDisabled, isStreaming, models, health, readerId, writerId, isThinking, canThink } = props
   const { onReaderChange, onWriterChange, onThinkingChange, onSend, onStop, draft } = props
   const [text, setText] = useState('')
   const box = useRef<HTMLTextAreaElement>(null)
@@ -98,6 +103,7 @@ export function Composer(props: ComposerProps) {
           job="Reader"
           hint="Reads your question and picks what to search"
           models={models}
+          health={health}
           value={readerId}
           onChange={onReaderChange}
         />
@@ -105,6 +111,7 @@ export function Composer(props: ComposerProps) {
           job="Writer"
           hint="Writes the answer from the evidence"
           models={models}
+          health={health}
           value={writerId}
           onChange={onWriterChange}
         />
