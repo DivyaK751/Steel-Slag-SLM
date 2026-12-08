@@ -8,9 +8,11 @@ question alone. Answers are appended to <setup>.jsonl as they come, so a stopped
 import logging
 import time
 from collections.abc import Callable, Iterable
+from dataclasses import replace
 from pathlib import Path
 
 from google.api_core.exceptions import GoogleAPIError
+from google.genai.errors import APIError as GeminiAPIError
 from openai import APIError
 
 from steel_slag_slm.agents.answer_citations import build_citations
@@ -18,13 +20,14 @@ from steel_slag_slm.agents.answer_writer import TextModel, write_answer
 from steel_slag_slm.config import AnswerQuestion, AnswerSettings, AnswerSetup
 from steel_slag_slm.llm.gateway import ReplyPiece
 from steel_slag_slm.llm.prompts import PromptTemplate
+from steel_slag_slm.llm.vertex_gemini import VertexGemini
 from steel_slag_slm.pipelines.assistant_setup import Assistant, ModelChoice
 from steel_slag_slm.schemas import AnswerRecord
 
 logger = logging.getLogger(__name__)
 
-# Failures of one question that shouldn't stop the run: the gateway or BigQuery erroring
-RECOVERABLE_ERRORS = (APIError, GoogleAPIError)
+# Failures of one question that shouldn't stop the run: the gateway, Vertex or BigQuery erroring
+RECOVERABLE_ERRORS = (APIError, GeminiAPIError, GoogleAPIError)
 
 Answerer = Callable[[str], AnswerRecord]
 
@@ -35,10 +38,20 @@ def _answer_text(pieces: Iterable[ReplyPiece]) -> str:
 
 
 def rag_answerer(
-    assistant: Assistant, reader_model: str, setup_name: str, setup: AnswerSetup
+    assistant: Assistant,
+    reader_model: str,
+    setup_name: str,
+    setup: AnswerSetup,
+    model: VertexGemini | None = None,
 ) -> Answerer:
-    """Answer like the chat does: reader_model reads the question, setup.model writes."""
-    chosen = assistant.with_models(ModelChoice(reader_model, setup.model))
+    """Answer like the chat does: reader_model reads the question, setup.model writes.
+
+    model, if given (a Vertex AI Gemini), both reads the question and writes the answer.
+    """
+    if model is None:
+        chosen = assistant.with_models(ModelChoice(reader_model, setup.model))
+    else:
+        chosen = replace(assistant, reader=model, writer=model)
 
     def answer(question: str) -> AnswerRecord:
         prepared = chosen.prepare(question)
