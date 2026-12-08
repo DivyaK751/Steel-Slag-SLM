@@ -43,8 +43,9 @@ step started by hand:
 5. **Refresh the chat**: a new Cloud Run revision with the same image, so the chat loads the
    new index and tables.
 
-Parsing and extraction take at most 10 papers a night each, so a backlog is worked through
-over several nights. A run started by hand can set another limit in "papers to chat". Each step is also its own workflow (**Parse trial PDFs**, **Describe parsed tables**,
+Parsing and extraction take at most `PAPERS_PER_NIGHT` papers a night each (default 10), so a
+backlog is worked through over several nights. A run started by hand can set another limit
+in "papers to chat". Each step is also its own workflow (**Parse trial PDFs**, **Describe parsed tables**,
 **Build search index**, **Extract paper data**, **Refresh chat data**) for running by hand.
 
 ### BigQuery paper registry
@@ -137,12 +138,16 @@ secret**, and add each of these:
 
 | Secret name | Value |
 |---|---|
-| `OPENALEX_API_KEY_YASSINE`, `OPENALEX_API_KEY_DIVYA`, `OPENALEX_API_KEY_LAKSHYA`, `OPENALEX_API_KEY_ANISHA`, `OPENALEX_API_KEY_KANE` | Each member's own OpenAlex key |
+| `OPENALEX_API_KEY_<NAME>`, one per name in the `OPENALEX_KEY_NAMES` variable | One OpenAlex key each |
 | `OPENALEX_CONTACT_EMAIL` | A contact email; OpenAlex and publishers ask for one |
 | `DRIVE_FOLDER_ID` | The folder ID, just the ID: no URL, no quotes |
 | `GOOGLE_OAUTH_TOKEN_JSON` | The **entire contents** of `~/.config/steel_slag_slm/google_token.json` from step 3 |
 | `GOOGLE_CLOUD_PROJECT` | The Google Cloud project that holds BigQuery, e.g. `capstone-project-511200` |
 | `GCP_SERVICE_ACCOUNT_JSON` | The **entire contents** of a JSON key for a service account in that project with the *BigQuery Data Editor* and *BigQuery Job User* roles |
+
+Then, under **Variables → New repository variable**, set `OPENALEX_KEY_NAMES` to the key
+names as a JSON list, e.g. `["MAIN","BACKUP"]`. The fetch runs once per name, in that order.
+Every variable is listed in [docs/handover.md](handover.md).
 
 When `GOOGLE_OAUTH_TOKEN_JSON` is set, the job uses it and ignores
 `GOOGLE_SERVICE_ACCOUNT_JSON`. Secrets are encrypted and hidden in logs, even though the repo
@@ -152,7 +157,7 @@ With the GitHub CLI instead (`brew install gh`, then `gh auth login`), from the 
 The first prompts for the value; the second reads the file directly:
 
 ```bash
-gh secret set OPENALEX_API_KEY_YASSINE
+gh secret set OPENALEX_API_KEY_MAIN
 ```
 
 ```bash

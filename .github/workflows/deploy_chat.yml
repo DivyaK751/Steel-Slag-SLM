@@ -74,10 +74,26 @@ jobs:
       id-token: write  # keyless sign-in to Google Cloud (Workload Identity Federation)
     steps:
       - uses: actions/checkout@v7
+      - name: Check the chat settings
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          DEPLOYER_SERVICE_ACCOUNT: ${{ vars.DEPLOYER_SERVICE_ACCOUNT }}
+          CHAT_PROJECT: ${{ vars.CHAT_PROJECT }}
+        run: |
+          for name in WIF_PROVIDER DEPLOYER_SERVICE_ACCOUNT CHAT_PROJECT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Set the $name repository variable (docs/handover.md)."
+              exit 1
+            fi
+          done
       - uses: google-github-actions/auth@v3
         with:
-          workload_identity_provider: projects/168975889494/locations/global/workloadIdentityPools/github/providers/steel-slag-slm
-          service_account: github-deployer@lakshya-capstone.iam.gserviceaccount.com
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SERVICE_ACCOUNT }}
       - uses: google-github-actions/setup-gcloud@v3
       - name: Build and roll out
+        env:
+          PROJECT: ${{ vars.CHAT_PROJECT }}
+          REGION: ${{ vars.CHAT_REGION || 'us-central1' }}
+          SERVICE: ${{ vars.CHAT_SERVICE || 'steel-slag-chat' }}
         run: scripts/deploy.sh --image-only

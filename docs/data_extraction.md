@@ -17,7 +17,8 @@ uv run export-extraction                        # all nine tables -> reports/ext
 
 On GitHub, the "Extract paper data" workflow takes a comma-separated list of paper IDs;
 left blank, it extracts every parsed paper that has no rows yet. It then rebuilds the slag
-catalogue. The nightly "Fetch papers" workflow runs it for up to 10 papers a night.
+catalogue. The nightly "Fetch papers" workflow runs it for up to `PAPERS_PER_NIGHT` papers a night
+(default 10).
 
 - A paper's old rows are replaced on every run. Each material's slag type is copied to all
   its rows; values that break a column rule (unit, allowed values, unknown material) are

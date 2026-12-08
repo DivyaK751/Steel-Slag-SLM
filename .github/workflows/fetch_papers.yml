@@ -9,9 +9,10 @@ on:
         description: "Stop each member's run after this many papers (blank = until budget is used)"
         required: false
       papers_to_chat:
-        description: "Parse and extract at most this many papers into the chat (blank = 10)"
+        description: "Parse and extract at most this many papers into the chat (blank = the PAPERS_PER_NIGHT variable, else 10)"
         required: false
 
+# Settings live in repository variables (docs/handover.md), so no account is written here
 env:
   OPENALEX_CONTACT_EMAIL: ${{ secrets.OPENALEX_CONTACT_EMAIL }}
   DRIVE_FOLDER_ID: ${{ secrets.DRIVE_FOLDER_ID }}
@@ -27,8 +28,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      # Looking up a few hundred papers costs well under a cent of this member's budget
-      OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY_DIVYA }}
+      # The first OpenAlex key: looking up a few hundred papers costs well under a cent of it
+      OPENALEX_API_KEY: ${{ secrets[format('OPENALEX_API_KEY_{0}', fromJSON(vars.OPENALEX_KEY_NAMES || '[""]')[0])] }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -53,8 +54,8 @@ jobs:
       max-parallel: 1
       fail-fast: false
       matrix:
-        # Each name reads the secret OPENALEX_API_KEY_<NAME>
-        member: [YASSINE, DIVYA, LAKSHYA, ANISHA, KANE]
+        # Names from the OPENALEX_KEY_NAMES variable; each reads the secret OPENALEX_API_KEY_<NAME>
+        member: ${{ fromJSON(vars.OPENALEX_KEY_NAMES) }}
     env:
       OPENALEX_API_KEY: ${{ secrets[format('OPENALEX_API_KEY_{0}', matrix.member)] }}
     steps:
@@ -87,8 +88,8 @@ jobs:
     uses: ./.github/workflows/screen_papers.yml
     secrets: inherit
 
-  # From here the night's papers reach the chat. Parsing and extraction take at most 10 papers
-  # a night (papers_to_chat by hand), so a backlog is worked through over several nights.
+  # From here the night's papers reach the chat. Parsing and extraction take at most
+  # PAPERS_PER_NIGHT papers (default 10) a night, so a backlog is worked through over several nights.
   # Parses screened papers not parsed yet. A failed screening still lets earlier papers through.
   parse-papers:
     needs: screen-papers
@@ -97,7 +98,7 @@ jobs:
       contents: read
     uses: ./.github/workflows/parse_pdfs.yml
     with:
-      max_parsed: ${{ inputs.papers_to_chat || '10' }}
+      max_parsed: ${{ inputs.papers_to_chat || vars.PAPERS_PER_NIGHT || '10' }}
       paper_ids: ""
       skip_index: true  # indexed once their tables are described
     secrets: inherit
@@ -111,10 +112,10 @@ jobs:
     with:
       paper_ids: ""
       max_papers: ""
-      max_gemini_usd: "100"
+      max_gemini_usd: ${{ vars.GEMINI_USD_CAP || '100' }}
       parsed_folder: ""
       check_only: false
-      billed_to: KANE
+      billed_to: ""  # the DESCRIBE_BILLED_TO variable
       runs_left: "5"
     secrets: inherit
 
@@ -133,7 +134,7 @@ jobs:
     uses: ./.github/workflows/extract_data.yml
     with:
       paper_ids: ""
-      max_extracted: ${{ inputs.papers_to_chat || '10' }}
+      max_extracted: ${{ inputs.papers_to_chat || vars.PAPERS_PER_NIGHT || '10' }}
     secrets: inherit
 
   # Restarts the chat so it loads the new index and tables, if either was updated
