@@ -1,13 +1,30 @@
 name: Extract paper data
 
-# Started by hand: extracts the workbook data values of the listed parsed papers into the
-# BigQuery sheet tables, replacing any rows those papers already have
+# Extracts the workbook data values of parsed papers into the BigQuery sheet tables,
+# replacing any rows those papers already have, then rebuilds the slag catalogue from them.
+# Called nightly by fetch_papers.yml, or started by hand for chosen papers.
 on:
+  workflow_call:
+    inputs:
+      paper_ids:
+        required: false
+        default: ""
+        type: string
+      max_extracted:
+        required: false
+        default: ""
+        type: string
   workflow_dispatch:
     inputs:
       paper_ids:
-        description: "Comma-separated OpenAlex IDs of parsed papers, e.g. W123,W456"
-        required: true
+        description: "Comma-separated OpenAlex IDs of parsed papers, e.g. W123,W456 (blank: every parsed paper not extracted yet)"
+        required: false
+        default: ""
+        type: string
+      max_extracted:
+        description: "Stop after this many papers (blank = no limit)"
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -55,9 +72,10 @@ jobs:
       - name: Install project dependencies
         run: uv sync --locked
 
-      - name: Extract the listed papers
+      - name: Extract the papers
         env:
           PAPER_IDS: ${{ inputs.paper_ids }}
+          MAX_EXTRACTED: ${{ inputs.max_extracted }}
         run: |
           # "W1, W2,W3" -> W1 W2 W3; anything that isn't an OpenAlex ID stops the run
           ids=()
@@ -68,8 +86,15 @@ jobs:
             fi
             ids+=("$id")
           done
-          if [ ${#ids[@]} -eq 0 ]; then
-            echo "No paper IDs given."
-            exit 1
+          args=()
+          if [ ${#ids[@]} -gt 0 ]; then
+            args+=(--paper-ids "${ids[@]}")
           fi
-          uv run extract-data --paper-ids "${ids[@]}"
+          if [ -n "$MAX_EXTRACTED" ]; then
+            args+=(--max-papers "$MAX_EXTRACTED")
+          fi
+          uv run extract-data "${args[@]}"
+
+      # Similar slags and lookup only reach slags in the catalogue
+      - name: Rebuild the slag catalogue
+        run: uv run build-slag-catalogue

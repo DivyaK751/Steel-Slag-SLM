@@ -63,19 +63,16 @@ uv run export-parsed \
 Inspect the exported manifest, images and source PDF before parsing more papers. Include
 scanned pages, vector charts, multipart figures and rotated/cropped pages in the pilot.
 
-### GitHub Actions pilot
+### GitHub Actions
 
-Live Drive/BigQuery testing uses the repository's configured GitHub Actions secrets.
-The parsing pilot workflow explicitly passes `--output-folder _parsed_v2`, keeping its
-manifests, image assets and parsing index separate from production `_parsed`.
+Live Drive/BigQuery testing uses the repository's configured GitHub Actions secrets. The
+**Parse trial PDFs** workflow publishes to the configured parsed folder
+(`parsing.output_folder_name`), the one the chat reads. The nightly **Fetch papers** workflow
+calls it after screening (docs/paper_fetcher_setup.md).
 
-To run it, open Actions → Parse trial PDFs → Run workflow, select the integration branch,
-and set `max_papers` to `1`. Inspect the resulting `_parsed_v2` folder in Drive before
-increasing the batch size.
-
-After parsing, `parse-pdfs` updates that folder's search index
-(`_search_index/_parsed_v2/_embeddings/` in the shared folder); the workflow does not call Gemini. Local unit tests, linting and
-type-checking do not require the cloud credentials.
+To run it by hand, open Actions → Parse trial PDFs → Run workflow and set `max_parsed`
+(default `1`). After parsing, `parse-pdfs` updates that folder's search index. Local unit
+tests, linting and type-checking do not require the cloud credentials.
 
 
 ### Production parsing and migration

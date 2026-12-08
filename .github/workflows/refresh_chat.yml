@@ -1,0 +1,32 @@
+name: Refresh chat data
+
+# The chat loads the search index and extraction tables once, at startup. A new revision
+# with the same image restarts it, so it loads the new papers. Called nightly by
+# fetch_papers.yml, or started by hand.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write  # keyless sign-in to Google Cloud (Workload Identity Federation)
+
+concurrency:
+  group: deploy-chat
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: projects/168975889494/locations/global/workloadIdentityPools/github/providers/steel-slag-slm
+          service_account: github-deployer@lakshya-capstone.iam.gserviceaccount.com
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Restart the chat with its current image
+        run: |
+          gcloud run services update steel-slag-chat \
+            --project lakshya-capstone --region us-central1 \
+            --update-env-vars "DATA_REFRESHED_AT=$(date -u +%Y-%m-%dT%H:%MZ)"

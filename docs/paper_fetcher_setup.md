@@ -28,6 +28,25 @@ Papers with no downloadable PDF are written to `_fetcher_no_pdf_ids.txt` in the 
 later nights don't waste time retrying them. Leave all three `_fetcher_*.txt` files in place;
 deleting the progress file just makes every search start again from page 1.
 
+### From fetched paper to chat
+
+After fetching, the same workflow takes the night's papers all the way into the chat, with no
+step started by hand:
+
+1. **Fill abstracts**, then **screen** the new papers for relevance.
+2. **Parse** screened papers not parsed yet into the parsed folder the chat reads
+   (`parsing.output_folder_name`): text, tables and figures.
+3. **Describe their tables** with Gemini. The next two steps run side by side and both read
+   these descriptions.
+4. **Build the search index**, so each table is embedded with its description, and **extract
+   their data** into the BigQuery sheet tables, then **rebuild the slag catalogue**.
+5. **Refresh the chat**: a new Cloud Run revision with the same image, so the chat loads the
+   new index and tables.
+
+Parsing and extraction take at most 10 papers a night each, so a backlog is worked through
+over several nights. A run started by hand can set another limit in "papers to chat". Each step is also its own workflow (**Parse trial PDFs**, **Describe parsed tables**,
+**Build search index**, **Extract paper data**, **Refresh chat data**) for running by hand.
+
 ### BigQuery paper registry
 
 Every paper in the folder also gets one row in the BigQuery table `steel_slag.papers`

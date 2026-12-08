@@ -1,10 +1,20 @@
 name: Describe parsed tables
 
-# Started by hand: Gemini describes the tables of papers that are already parsed and stores
+# Gemini describes the tables of papers that are already parsed and stores
 # each description in that paper's parsed.json. No PDF is parsed again. Each run then checks
 # every paper; while tables are left, it starts the next run itself (at most runs_left more),
 # so one click describes the whole folder.
 on:
+  # Called by the nightly chain in fetch_papers.yml; the inputs mean the same as below
+  workflow_call:
+    inputs:
+      paper_ids: {required: false, default: "", type: string}
+      max_papers: {required: false, default: "", type: string}
+      max_gemini_usd: {required: false, default: "100", type: string}
+      parsed_folder: {required: false, default: "", type: string}
+      check_only: {required: false, default: false, type: boolean}
+      billed_to: {required: false, default: KANE, type: string}
+      runs_left: {required: false, default: "5", type: string}
   workflow_dispatch:
     inputs:
       paper_ids:

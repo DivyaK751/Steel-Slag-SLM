@@ -8,6 +8,9 @@ on:
       max_papers:
         description: "Stop each member's run after this many papers (blank = until budget is used)"
         required: false
+      papers_to_chat:
+        description: "Parse and extract at most this many papers into the chat (blank = 10)"
+        required: false
 
 env:
   OPENALEX_CONTACT_EMAIL: ${{ secrets.OPENALEX_CONTACT_EMAIL }}
@@ -82,4 +85,63 @@ jobs:
   screen-papers:
     needs: fill-abstracts
     uses: ./.github/workflows/screen_papers.yml
+    secrets: inherit
+
+  # From here the night's papers reach the chat. Parsing and extraction take at most 10 papers
+  # a night (papers_to_chat by hand), so a backlog is worked through over several nights.
+  # Parses screened papers not parsed yet. A failed screening still lets earlier papers through.
+  parse-papers:
+    needs: screen-papers
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    uses: ./.github/workflows/parse_pdfs.yml
+    with:
+      max_parsed: ${{ inputs.papers_to_chat || '10' }}
+      paper_ids: ""
+      skip_index: true  # indexed once their tables are described
+    secrets: inherit
+
+  describe-tables:
+    needs: parse-papers
+    permissions:
+      contents: read
+      actions: write  # to start another run while tables are left
+    uses: ./.github/workflows/describe_tables.yml
+    with:
+      paper_ids: ""
+      max_papers: ""
+      max_gemini_usd: "100"
+      parsed_folder: ""
+      check_only: false
+      billed_to: KANE
+      runs_left: "5"
+    secrets: inherit
+
+  build-index:
+    needs: describe-tables
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build_index.yml
+    secrets: inherit
+
+  # After describing: the extraction prompt reads each table's description. Runs beside indexing.
+  extract-data:
+    needs: describe-tables
+    permissions:
+      contents: read
+    uses: ./.github/workflows/extract_data.yml
+    with:
+      paper_ids: ""
+      max_extracted: ${{ inputs.papers_to_chat || '10' }}
+    secrets: inherit
+
+  # Restarts the chat so it loads the new index and tables, if either was updated
+  refresh-chat:
+    needs: [build-index, extract-data]
+    if: ${{ !cancelled() && (needs.build-index.result == 'success' || needs.extract-data.result == 'success') }}
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/refresh_chat.yml
     secrets: inherit
