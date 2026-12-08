@@ -196,10 +196,12 @@ class AnswerEvalSet(BaseModel):
 
 
 class AnswerSetup(BaseModel):
-    """One way of answering: a gateway model, with or without the RAG pipeline."""
+    """One way of answering: a model, with or without the RAG pipeline."""
 
-    model: str  # LiteLLM name; must be in llm_gateway.models
+    model: str  # LiteLLM name in llm_gateway.models, or a Vertex AI model when vertex is set
     rag: bool
+    # Call Gemini on Vertex AI, not the gateway: it both reads the question and answers
+    vertex: bool = False
 
 
 class PartialScore(BaseModel):

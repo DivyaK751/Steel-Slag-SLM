@@ -554,6 +554,8 @@ answer_eval:
     qwen_rag: {model: qwen3-8b, rag: true}
     finetuned_qwen: {model: qwen3-8b-ft, rag: false}
     finetuned_qwen_rag: {model: qwen3-8b-ft, rag: true}
+    # Gemini as reader and answer model, through Vertex AI (the gateway doesn't serve Pro)
+    gemini_rag: {model: gemini-3.1-pro-preview, rag: true, vertex: true}
   # score-answers: an answerable question scores on the key facts it needs (the judge marks
   # extra detail not_needed). All needed facts correct: 1. None correct or partly: 0. Otherwise
   # coverage (correct 1, partly 0.5, averaged over needed facts) picks a partial score

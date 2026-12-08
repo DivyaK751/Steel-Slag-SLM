@@ -105,6 +105,7 @@ from steel_slag_slm.evaluation.value_metrics import count_values
 from steel_slag_slm.exceptions import PapersNotFoundError, PromotionError
 from steel_slag_slm.llm.gateway import GatewayClient, GatewayReranker
 from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
+from steel_slag_slm.llm.vertex_gemini import VertexGemini
 from steel_slag_slm.pipelines.assistant_setup import build_assistant
 from steel_slag_slm.pipelines.background_figure_reader import BackgroundFigureReader
 from steel_slag_slm.pipelines.build_index import run_build_index
@@ -1312,10 +1313,11 @@ def evaluate_answers() -> None:
     # The search index and BigQuery tools load slowly, so only when a setup needs them
     assistant = build_assistant(args.parsed_folder) if any(s.rag for s in setups.values()) else None
     for name, setup in setups.items():
+        vertex = _vertex_gemini(setup.model) if setup.vertex else None
         if assistant is not None and setup.rag:
-            answer = rag_answerer(assistant, gateway.reader_model, name, setup)
+            answer = rag_answerer(assistant, gateway.reader_model, name, setup, vertex)
         else:
-            model = GatewayClient(gateway, setup.model)
+            model = vertex or GatewayClient(gateway, setup.model)
             prompt = load_prompt(settings.no_rag_prompt_name)
             answer = plain_answerer(model, prompt, answer_settings, name, setup)
         output_path = args.out_dir / f"{name}.jsonl"
@@ -1358,6 +1360,14 @@ def evaluate_reader() -> None:
         for reason in record["failed"]:
             print(f"           - {reason}")
     print("\n" + summarise(records))
+
+
+def _vertex_gemini(model: str) -> VertexGemini:
+    """A Gemini model on Vertex AI, with the service-account file from .env if one is set."""
+    gcp = load_gcp_settings()
+    if gcp.credentials_file:
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(gcp.credentials_file)
+    return VertexGemini(gcp, model)
 
 
 def judge_answers() -> None:
