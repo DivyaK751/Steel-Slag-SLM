@@ -41,6 +41,7 @@ owner and each build can delete the previous one.
 | `GEMINI_USD_CAP` | `100` | estimated Gemini spend at which table describing stops, per run | 100 |
 | `DESCRIBE_BILLED_TO` | `KANE` | the `<NAME>` whose project pays for table descriptions | the main project pays |
 | `CHAT_PROJECT` | `my-chat-project` | Google Cloud project the chat runs in | refresh and deploy stop |
+| `CHAT_REFRESH` | `off` | `off` stops the nightly run from restarting the chat with the new papers | the chat restarts each night |
 | `CHAT_REGION` | `us-central1` | Cloud Run region | `us-central1` |
 | `CHAT_SERVICE` | `steel-slag-chat` | Cloud Run service name | `steel-slag-chat` |
 | `WIF_PROVIDER` | `projects/123456789/locations/global/workloadIdentityPools/github/providers/steel-slag-slm` | the provider GitHub signs in through | refresh and deploy stop |
