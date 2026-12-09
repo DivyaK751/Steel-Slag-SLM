@@ -11,6 +11,10 @@ development. The image is built from the `Dockerfile` in the repo root.
 | Service | `steel-slag-chat`, running as `steel-slag-chat@lakshya-capstone.iam.gserviceaccount.com` |
 | Data | BigQuery datasets `steel_slag` and `steel_slag_extraction` in `capstone-project-511200`, plus the team Drive folder |
 
+GitHub reads the project, region, service and sign-in from repository variables
+(`CHAT_PROJECT`, `CHAT_REGION`, `CHAT_SERVICE`, `WIF_PROVIDER`, `DEPLOYER_SERVICE_ACCOUNT`;
+[docs/handover.md](handover.md)). `scripts/deploy.sh` reads `CHAT_PROJECT` from `.env`.
+
 ## Deploy a new version
 
 ```bash

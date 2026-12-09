@@ -52,6 +52,7 @@ from steel_slag_slm.config import (
     load_figure_reading_settings,
     load_gcp_settings,
     load_llm_gateway_settings,
+    load_papers_table,
     load_pdf_parsing_settings,
     load_question_routing_settings,
     load_retrieval_eval_set,
@@ -446,6 +447,8 @@ def parse_pdfs() -> None:
 
     _setup_logging()
     parsing_settings = load_pdf_parsing_settings()
+    if not parsing_settings.source_table:
+        parsing_settings = parsing_settings.model_copy(update={"source_table": load_papers_table()})
 
     if args.output_folder is not None:
         parsing_settings = parsing_settings.model_copy(

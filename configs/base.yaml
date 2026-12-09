@@ -366,7 +366,9 @@ extraction_judge:
   report_dir: reports/extraction_eval
 
 pdf_parsing:
-  source_table: capstone-project-511200.steel_slag.papers
+  # Blank reads the papers registry like every other step: BIGQUERY_PAPERS_TABLE, else
+  # <GOOGLE_CLOUD_PROJECT>.<registry.dataset>.<registry.table>
+  source_table: ""
   relevant_labels: ["Yes"]  # papers the relevance screening approved
   output_folder_name: _parsed_approved
   index_file_name: index.json

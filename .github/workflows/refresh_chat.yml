@@ -1,0 +1,48 @@
+name: Refresh chat data
+
+# The chat loads the search index and extraction tables once, at startup. A new revision
+# with the same image restarts it, so it loads the new papers. Called nightly by
+# fetch_papers.yml, or started by hand.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write  # keyless sign-in to Google Cloud (Workload Identity Federation)
+
+concurrency:
+  group: deploy-chat
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check the chat settings
+        env:
+          WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+          DEPLOYER_SERVICE_ACCOUNT: ${{ vars.DEPLOYER_SERVICE_ACCOUNT }}
+          CHAT_PROJECT: ${{ vars.CHAT_PROJECT }}
+        run: |
+          for name in WIF_PROVIDER DEPLOYER_SERVICE_ACCOUNT CHAT_PROJECT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::Set the $name repository variable (docs/handover.md)."
+              exit 1
+            fi
+          done
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.DEPLOYER_SERVICE_ACCOUNT }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Restart the chat with its current image
+        env:
+          CHAT_PROJECT: ${{ vars.CHAT_PROJECT }}
+          CHAT_REGION: ${{ vars.CHAT_REGION || 'us-central1' }}
+          CHAT_SERVICE: ${{ vars.CHAT_SERVICE || 'steel-slag-chat' }}
+        run: |
+          gcloud run services update "$CHAT_SERVICE" \
+            --project "$CHAT_PROJECT" --region "$CHAT_REGION" \
+            --update-env-vars "DATA_REFRESHED_AT=$(date -u +%Y-%m-%dT%H:%MZ)"

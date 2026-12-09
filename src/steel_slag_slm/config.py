@@ -82,7 +82,7 @@ class ExtractionTablesSettings(BaseModel):
 class PdfParsingSettings(BaseModel):
     """Where PDF parsing reads paper rows and stores its Drive outputs."""
 
-    source_table: str
+    source_table: str = ""  # blank: the papers registry, as every other step reads it
     relevant_labels: list[str] | None = None  # screening labels to parse; None parses every row
     output_folder_name: str
     index_file_name: str

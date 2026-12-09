@@ -5,12 +5,6 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."  # .env and the build context are both at the repo root
 
-PROJECT="${PROJECT:-lakshya-capstone}"
-REGION="${REGION:-us-central1}"  # beside the LiteLLM gateway's Cloud Run service
-SERVICE="${SERVICE:-steel-slag-chat}"
-SERVICE_ACCOUNT="${SERVICE_ACCOUNT:-steel-slag-chat@${PROJECT}.iam.gserviceaccount.com}"
-GATEWAY_KEY_SECRET="${GATEWAY_KEY_SECRET:-llm-gateway-key}"
-
 # Read one setting from the environment or, failing that, from .env (never the whole file)
 setting() {
   local value="${!1:-}"
@@ -24,6 +18,13 @@ setting() {
   fi
   printf '%s' "$value"
 }
+
+# The chat's own Google Cloud project: PROJECT (CI sets it), else CHAT_PROJECT in .env
+PROJECT="${PROJECT:-$(setting CHAT_PROJECT)}"
+REGION="${REGION:-us-central1}"  # beside the LiteLLM gateway's Cloud Run service
+SERVICE="${SERVICE:-steel-slag-chat}"
+SERVICE_ACCOUNT="${SERVICE_ACCOUNT:-steel-slag-chat@${PROJECT}.iam.gserviceaccount.com}"
+GATEWAY_KEY_SECRET="${GATEWAY_KEY_SECRET:-llm-gateway-key}"
 
 IMAGE_ONLY=false
 [ "${1:-}" = "--image-only" ] && IMAGE_ONLY=true

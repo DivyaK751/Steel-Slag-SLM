@@ -67,10 +67,11 @@ uv run build-index --rebuild                       # then rebuild the index to u
   itself, up to `runs_left` more, and stops early if a run describes nothing. The last run
   passes only when every table is described. `check_only` just checks. It never runs while
   the parsing workflow does, since both rewrite `parsed.json`.
-- The workflow bills Gemini to the Google Cloud project of the member picked in `billed_to`,
-  never the team's: it reads that member's `GOOGLE_CLOUD_PROJECT_<NAME>` and
-  `GCP_SERVICE_ACCOUNT_JSON_<NAME>` secrets and stops if either is missing, if the project is
-  the team's or if the key is from another project. Setup:
+- The workflow bills Gemini to the project named in `billed_to` (else the
+  `DESCRIBE_BILLED_TO` variable), never the main one: it reads that name's
+  `GOOGLE_CLOUD_PROJECT_<NAME>` and `GCP_SERVICE_ACCOUNT_JSON_<NAME>` secrets and stops if
+  either is missing, if the project is the main one or if the key is from another project.
+  With no name it bills the main project. Setup:
   [docs/table_description_setup.md](table_description_setup.md).
 - Gemini reads the table, the paper's title and section, the caption and header of the table
   an uncaptioned one continues, and the paper's paragraphs that explain it (notes, the

@@ -1,15 +1,32 @@
 name: Parse trial PDFs
 
 on:
+  # Called by the nightly chain in fetch_papers.yml after screening
+  workflow_call:
+    inputs:
+      # Not "max_papers": a called workflow sees the caller's inputs, so the fetch limit
+      # would otherwise cap this job too
+      max_parsed:
+        required: false
+        default: ""
+        type: string
+      paper_ids:
+        required: false
+        default: ""
+        type: string
+      skip_index:
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
-      max_papers:
+      max_parsed:
         description: "Maximum unindexed papers to parse; blank means all"
         required: false
         default: "1"
         type: string
       paper_ids:
-        description: "OpenAlex IDs to parse, space-separated (e.g. W123 W456); max_papers still applies"
+        description: "OpenAlex IDs to parse, space-separated (e.g. W123 W456); max_parsed still applies"
         required: false
         default: ""
         type: string
@@ -28,7 +45,6 @@ env:
   GOOGLE_CLOUD_PROJECT: ${{ secrets.GOOGLE_CLOUD_PROJECT }}
   GOOGLE_CLOUD_LOCATION: global
   GCP_SERVICE_ACCOUNT_JSON: ${{ secrets.GCP_SERVICE_ACCOUNT_JSON }}
-  PARSED_FOLDER: _parsed_v2
 
 jobs:
   parse:
@@ -68,17 +84,21 @@ jobs:
           path: ~/.cache/huggingface
           key: embedding-model-bge-small-en-v1.5
 
-      # parse-pdfs also updates the folder's search index once parsing is done
+      # Publishes to the configured parsed folder, the one the chat reads. parse-pdfs also
+      # updates its search index, unless the chain indexes later, once tables are described.
       - name: Parse PDFs
         env:
-          MAX_PAPERS: ${{ inputs.max_papers }}
+          MAX_PARSED: ${{ inputs.max_parsed }}
           PAPER_IDS: ${{ inputs.paper_ids }}
+          SKIP_INDEX: ${{ inputs.skip_index }}
         run: |
           set -euo pipefail
-          echo "Publishing unified parsing results to $PARSED_FOLDER"
-          args=(--output-folder "$PARSED_FOLDER")
-          if [ -n "$MAX_PAPERS" ]; then
-            args+=(--max-papers "$MAX_PAPERS")
+          args=()
+          if [ -n "$MAX_PARSED" ]; then
+            args+=(--max-papers "$MAX_PARSED")
+          fi
+          if [ "$SKIP_INDEX" = true ]; then
+            args+=(--skip-index)
           fi
           if [ -n "$PAPER_IDS" ]; then
             read -r -a paper_ids <<< "$PAPER_IDS"

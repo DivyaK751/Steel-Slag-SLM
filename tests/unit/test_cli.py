@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 
 import steel_slag_slm.cli as cli
+from steel_slag_slm.config import PdfParsingSettings
 from steel_slag_slm.llm.gateway import ReplyPiece
 from steel_slag_slm.pipelines.describe_tables import TableDescriptionReport
 
@@ -125,6 +126,26 @@ def test_parse_pdfs_indexes_the_folder_it_parsed_into(monkeypatch) -> None:
     cli.parse_pdfs()
 
     assert calls["indexed_folder"] == "id-_parsed_approved"
+
+
+def test_parse_pdfs_reads_the_papers_registry_when_source_table_is_blank(monkeypatch) -> None:
+    _fake_parse_pdfs_clients(monkeypatch, {})
+    settings = PdfParsingSettings(output_folder_name="_parsed_approved", index_file_name="i.json")
+    monkeypatch.setattr(cli, "load_pdf_parsing_settings", lambda: settings)
+    monkeypatch.setattr(cli, "load_papers_table", lambda: "proj.steel_slag.papers")
+    monkeypatch.setattr(sys, "argv", ["parse-pdfs", "--no-figure-reading", "--skip-index"])
+    monkeypatch.setattr(cli, "load_figure_extraction_settings", object)
+    used: dict[str, str] = {}
+
+    def fake_run(parsing_settings, *_args, **_kwargs):
+        used["table"] = parsing_settings.source_table
+        return Counter(parsed=1)
+
+    monkeypatch.setattr(cli, "run_pdf_parsing", fake_run)
+
+    cli.parse_pdfs()
+
+    assert used["table"] == "proj.steel_slag.papers"
 
 
 def test_parse_pdfs_skip_index_leaves_the_index_alone(monkeypatch) -> None:

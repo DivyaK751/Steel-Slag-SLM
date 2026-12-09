@@ -1,18 +1,19 @@
 # Table descriptions: who pays for Gemini
 
 The **Describe parsed tables** workflow signs in to Drive with the team's saved login, like
-every other workflow, but bills its Gemini calls to **one member's own Google Cloud
-project**, never the team's. Each run picks that member in its `billed_to` input and reads
-two of their secrets:
+every other workflow. Its Gemini calls go to the project named by the run's `billed_to`
+input, else by the `DESCRIBE_BILLED_TO` repository variable. With neither set, they go to
+the main project (`GOOGLE_CLOUD_PROJECT`). A name means **that name's own Google Cloud
+project**, never the main one, read from two secrets:
 
 | Secret | Holds |
 |---|---|
 | `GOOGLE_CLOUD_PROJECT_<NAME>` | the ID of a project linked to that member's billing account |
 | `GCP_SERVICE_ACCOUNT_JSON_<NAME>` | a key of a service account in that project allowed to call Vertex AI |
 
-`<NAME>` is the member's name as in `OPENALEX_API_KEY_<NAME>`: `YASSINE`, `DIVYA`, `LAKSHYA`,
-`ANISHA` or `KANE`. The run stops before any Gemini call if either secret is missing, if the
-project is the team's, or if the key belongs to another project.
+`<NAME>` is any name in capitals, e.g. `KANE`. With a name, the run stops before any Gemini
+call if either secret is missing, if the project is the main one, or if the key belongs to
+another project.
 
 ## One-time setup (the paying member, about 15 minutes)
 
@@ -99,7 +100,7 @@ you; they don't stop spending. The workflow's `max_gemini_usd` stops it at its o
 ## Each run
 
 **Actions → Describe parsed tables → Run workflow** on `main`, with `billed_to` set to the
-paying member. Left blank, `paper_ids` and `max_papers` mean every parsed paper, and the
+paying name, or blank for the `DESCRIBE_BILLED_TO` variable. Left blank, `paper_ids` and `max_papers` mean every parsed paper, and the
 workflow keeps starting new runs (up to `runs_left`) until every table is described. The job
 summary's first line says whose project paid. After the first run, check **Billing →
 Reports** filtered to your project: a Vertex AI charge appears within a day.
