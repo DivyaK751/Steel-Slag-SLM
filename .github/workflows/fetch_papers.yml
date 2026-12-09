@@ -137,10 +137,11 @@ jobs:
       max_extracted: ${{ inputs.papers_to_chat || vars.PAPERS_PER_NIGHT || '10' }}
     secrets: inherit
 
-  # Restarts the chat so it loads the new index and tables, if either was updated
+  # Restarts the chat so it loads the new index and tables, if either was updated.
+  # CHAT_REFRESH=off skips it, e.g. while the chat project has no billing.
   refresh-chat:
     needs: [build-index, extract-data]
-    if: ${{ !cancelled() && (needs.build-index.result == 'success' || needs.extract-data.result == 'success') }}
+    if: ${{ !cancelled() && vars.CHAT_REFRESH != 'off' && (needs.build-index.result == 'success' || needs.extract-data.result == 'success') }}
     permissions:
       contents: read
       id-token: write
