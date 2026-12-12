@@ -1457,8 +1457,16 @@ def score_answers() -> None:
     )
     parser.add_argument("--questions", type=Path, default=ANSWER_EVAL_PATH, help="test set YAML")
     parser.add_argument("--answers-dir", type=Path, default=eval_settings.output_dir)
+    parser.add_argument(
+        "--no-penalty", action="store_true", help="score without the wrong-claim penalty"
+    )
     args = parser.parse_args()
 
+    scoring = eval_settings.scoring
+    suffix = ""
+    if args.no_penalty:
+        scoring = scoring.model_copy(update={"wrong_claim_penalty": 0.0})
+        suffix = ".no_penalty"
     questions = load_answer_eval_set(args.questions).questions
     all_scores: list[QuestionScore] = []
     summaries = []
@@ -1467,13 +1475,13 @@ def score_answers() -> None:
         if not path.exists():
             print(f"{setup}: no judgements at {path}, skipped")
             continue
-        scores = score_setup(questions, read_judgements(path), eval_settings.scoring)
+        scores = score_setup(questions, read_judgements(path), scoring)
         all_scores += scores
         summaries.append(summarize_setup(setup, scores, len(questions)))
     if not summaries:
         return
     print(format_scores_table(summaries))
-    output_path = args.answers_dir / f"scores.{args.judge_model}.csv"
+    output_path = args.answers_dir / f"scores.{args.judge_model}{suffix}.csv"
     with output_path.open("w", newline="", encoding="utf-8") as output:
         writer = csv.DictWriter(output, fieldnames=list(QuestionScore.model_fields))
         writer.writeheader()

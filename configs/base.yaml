@@ -552,8 +552,12 @@ answer_eval:
   setups:
     raw_qwen: {model: qwen3-8b, rag: false}
     qwen_rag: {model: qwen3-8b, rag: true}
-    finetuned_qwen: {model: qwen3-8b-ft, rag: false}
-    finetuned_qwen_rag: {model: qwen3-8b-ft, rag: true}
+    finetuned_qwen: {model: qwen3-8b-ft-v1, rag: false}
+    finetuned_qwen_rag: {model: qwen3-8b-ft-v1, rag: true}
+    # v2 was fine-tuned on answer_question_slm, so it must be sent that prompt. Base Qwen
+    # with the same prompt shows how much of v2's gain is the prompt, not the fine-tuning
+    finetuned_v2_rag: {model: qwen3-8b-ft-v2, rag: true, answer_prompt: answer_question_slm}
+    qwen_rag_slm_prompt: {model: qwen3-8b, rag: true, answer_prompt: answer_question_slm}
     # Gemini as reader and answer model, through Vertex AI (the gateway doesn't serve Pro)
     gemini_rag: {model: gemini-3.1-pro-preview, rag: true, vertex: true}
   # score-answers: an answerable question scores on the key facts it needs (the judge marks

@@ -202,6 +202,15 @@ class AnswerSetup(BaseModel):
     rag: bool
     # Call Gemini on Vertex AI, not the gateway: it both reads the question and answers
     vertex: bool = False
+    # RAG only: the answer prompt in prompts/, if not answer.prompt_name. A fine-tuned model
+    # must get the prompt its training examples were built with, word for word
+    answer_prompt: str | None = None
+
+    @model_validator(mode="after")
+    def _prompt_needs_rag(self) -> "AnswerSetup":
+        if self.answer_prompt is not None and not self.rag:
+            raise ValueError("answer_prompt applies only to RAG setups (rag: true)")
+        return self
 
 
 class PartialScore(BaseModel):

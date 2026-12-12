@@ -19,7 +19,7 @@ from steel_slag_slm.agents.answer_citations import build_citations
 from steel_slag_slm.agents.answer_writer import TextModel, write_answer
 from steel_slag_slm.config import AnswerQuestion, AnswerSettings, AnswerSetup
 from steel_slag_slm.llm.gateway import ReplyPiece
-from steel_slag_slm.llm.prompts import PromptTemplate
+from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
 from steel_slag_slm.llm.vertex_gemini import VertexGemini
 from steel_slag_slm.pipelines.assistant_setup import Assistant, ModelChoice
 from steel_slag_slm.schemas import AnswerRecord
@@ -47,11 +47,14 @@ def rag_answerer(
     """Answer like the chat does: reader_model reads the question, setup.model writes.
 
     model, if given (a Vertex AI Gemini), both reads the question and writes the answer.
+    setup.answer_prompt, if set, replaces the chat's answer prompt for this setup.
     """
     if model is None:
         chosen = assistant.with_models(ModelChoice(reader_model, setup.model))
     else:
         chosen = replace(assistant, reader=model, writer=model)
+    if setup.answer_prompt is not None:
+        chosen = replace(chosen, answer_prompt=load_prompt(setup.answer_prompt))
 
     def answer(question: str) -> AnswerRecord:
         prepared = chosen.prepare(question)
