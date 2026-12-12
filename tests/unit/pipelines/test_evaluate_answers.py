@@ -2,11 +2,19 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import pytest
+import yaml
 from google.api_core.exceptions import ServiceUnavailable
 
-from steel_slag_slm.config import AnswerQuestion, AnswerSettings, AnswerSetup
+from steel_slag_slm.config import (
+    BASE_CONFIG_PATH,
+    AnswerQuestion,
+    AnswerSettings,
+    AnswerSetup,
+    load_answer_eval_settings,
+)
 from steel_slag_slm.llm.gateway import ReplyPiece
-from steel_slag_slm.llm.prompts import PromptTemplate
+from steel_slag_slm.llm.prompts import PromptTemplate, load_prompt
 from steel_slag_slm.pipelines.evaluate_answers import (
     answer_one,
     plain_answerer,
@@ -110,3 +118,18 @@ def test_run_answer_eval_resumes_and_retries_failures(tmp_path: Path) -> None:
     assert count == 2
     assert asked == ["Question q2?", "Question q3?"]
     assert read_answered(path) == {"q1", "q2", "q3"}
+
+
+def test_an_answer_prompt_needs_a_rag_setup() -> None:
+    assert AnswerSetup(model="m", rag=True, answer_prompt="answer_question_slm").answer_prompt
+
+    with pytest.raises(ValueError, match="only to RAG setups"):
+        AnswerSetup(model="m", rag=False, answer_prompt="answer_question_slm")
+
+
+def test_every_eval_setup_names_a_served_model_and_an_existing_prompt() -> None:
+    gateway = yaml.safe_load(BASE_CONFIG_PATH.read_text())["llm_gateway"]["models"]  # no .env
+    for name, setup in load_answer_eval_settings().setups.items():
+        assert setup.vertex or setup.model in gateway, name
+        if setup.answer_prompt is not None:
+            assert load_prompt(setup.answer_prompt).name == setup.answer_prompt
