@@ -225,6 +225,8 @@ class AnswerScoring(BaseModel):
 
     wrong_claim_penalty: float = Field(ge=0, le=1)  # taken off a score when a claim is wrong
     partial_scores: list[PartialScore] = Field(min_length=1)
+    bootstrap_resamples: int = Field(default=10000, gt=0)  # for the 95% intervals
+    bootstrap_seed: int = 0
 
     @model_validator(mode="after")
     def _highest_coverage_first(self) -> "AnswerScoring":

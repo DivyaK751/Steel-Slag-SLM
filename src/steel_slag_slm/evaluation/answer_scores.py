@@ -145,6 +145,11 @@ def format_scores_table(summaries: Sequence[SetupScores]) -> str:
         ]
         for summary in summaries
     ]
+    return format_text_table(header, rows)
+
+
+def format_text_table(header: Sequence[str], rows: Sequence[Sequence[str]]) -> str:
+    """Left-align each column to its widest cell, two spaces between columns."""
     widths = [max(len(row[i]) for row in [header, *rows]) for i in range(len(header))]
     return "\n".join(
         "  ".join(cell.ljust(width) for cell, width in zip(row, widths, strict=True)).rstrip()

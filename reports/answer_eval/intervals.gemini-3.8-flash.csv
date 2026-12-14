@@ -1,0 +1,8 @@
+setup,questions,mean,low,high
+finetuned_qwen,100,0.2425,0.175,0.3125
+finetuned_qwen_rag,100,0.6675,0.585,0.7475
+finetuned_v2_rag,100,0.7775,0.7125,0.84
+gemini_rag,100,0.87,0.81,0.925
+qwen_rag,100,0.7,0.62,0.775
+qwen_rag_slm_prompt,100,0.75,0.6775,0.815
+raw_qwen,100,0.2925,0.2175,0.3725
