@@ -476,6 +476,9 @@ def parse_pdfs() -> None:
         gcp_settings.project,
         gcp_settings.credentials_file,
     )
+    if gcp_settings.credentials_file:
+        # Set only after Drive signs in, as in extract-data: Gemini uses ADC
+        os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = str(gcp_settings.credentials_file)
     reader = None if args.no_figure_reading else _build_background_reader(args.max_gemini_usd)
     try:
         outcomes = run_pdf_parsing(
