@@ -573,6 +573,10 @@ answer_eval:
     # Taken off when the answer also makes a wrong claim, so a wrong number never earns full
     # marks (floor 0)
     wrong_claim_penalty: 0.25
+    # 95% intervals: resample the test questions this many times; a fixed seed gives the same
+    # intervals on every run
+    bootstrap_resamples: 10000
+    bootstrap_seed: 0
 
 # judge-answers: Gemini grades each saved answer against the question's key facts and sources.
 # It is never told which setup wrote the answer. Pick the judge with --judge-model; scores are

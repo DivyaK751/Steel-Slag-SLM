@@ -8,13 +8,14 @@ import logging
 import os
 import subprocess
 import textwrap
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal, cast
 
 from google.adk.runners import Runner
 from google.cloud import bigquery
+from pydantic import BaseModel
 
 from steel_slag_slm.agents.abstract_extractor import build_extractor_agent
 from steel_slag_slm.agents.answer_judge import build_answer_judge_agent
@@ -102,6 +103,14 @@ from steel_slag_slm.evaluation.extraction_report import (
 )
 from steel_slag_slm.evaluation.figure_checks import total_checks
 from steel_slag_slm.evaluation.reader_checks import summarise
+from steel_slag_slm.evaluation.score_intervals import (
+    SetupGap,
+    SetupInterval,
+    compare_setups,
+    format_gaps_table,
+    format_intervals_table,
+    setup_interval,
+)
 from steel_slag_slm.evaluation.value_metrics import count_values
 from steel_slag_slm.exceptions import PapersNotFoundError, PromotionError
 from steel_slag_slm.llm.gateway import GatewayClient, GatewayReranker
@@ -1471,7 +1480,7 @@ def score_answers() -> None:
         scoring = scoring.model_copy(update={"wrong_claim_penalty": 0.0})
         suffix = ".no_penalty"
     questions = load_answer_eval_set(args.questions).questions
-    all_scores: list[QuestionScore] = []
+    scores_by_setup: dict[str, list[QuestionScore]] = {}
     summaries = []
     for setup in args.setups:
         path = judged_path(args.answers_dir / f"{setup}.jsonl", args.judge_model)
@@ -1479,14 +1488,37 @@ def score_answers() -> None:
             print(f"{setup}: no judgements at {path}, skipped")
             continue
         scores = score_setup(questions, read_judgements(path), scoring)
-        all_scores += scores
+        scores_by_setup[setup] = scores
         summaries.append(summarize_setup(setup, scores, len(questions)))
     if not summaries:
         return
     print(format_scores_table(summaries))
+    all_scores = [score for scores in scores_by_setup.values() for score in scores]
     output_path = args.answers_dir / f"scores.{args.judge_model}{suffix}.csv"
-    with output_path.open("w", newline="", encoding="utf-8") as output:
-        writer = csv.DictWriter(output, fieldnames=list(QuestionScore.model_fields))
-        writer.writeheader()
-        writer.writerows(score.model_dump() for score in all_scores)
+    _write_rows_csv(output_path, all_scores, QuestionScore)
     print(f"Per-question scores -> {output_path}")
+
+    resamples, seed = scoring.bootstrap_resamples, scoring.bootstrap_seed
+    intervals = [
+        setup_interval(setup, scores, resamples, seed)
+        for setup, scores in scores_by_setup.items()
+        if scores
+    ]
+    gaps = compare_setups(scores_by_setup, resamples, seed)
+    print(f"\n95% intervals ({resamples} resamples of the questions, seed {seed}):")
+    print(format_intervals_table(intervals))
+    print("\nPaired gaps (significant when the interval excludes 0):")
+    print(format_gaps_table(gaps))
+    intervals_path = args.answers_dir / f"intervals.{args.judge_model}{suffix}.csv"
+    gaps_path = args.answers_dir / f"gaps.{args.judge_model}{suffix}.csv"
+    _write_rows_csv(intervals_path, intervals, SetupInterval)
+    _write_rows_csv(gaps_path, gaps, SetupGap)
+    print(f"Intervals -> {intervals_path}\nGaps -> {gaps_path}")
+
+
+def _write_rows_csv(path: Path, rows: Sequence[BaseModel], model: type[BaseModel]) -> None:
+    """Write one CSV row per record, with the model's fields as the header."""
+    with path.open("w", newline="", encoding="utf-8") as output:
+        writer = csv.DictWriter(output, fieldnames=list(model.model_fields))
+        writer.writeheader()
+        writer.writerows(row.model_dump() for row in rows)
