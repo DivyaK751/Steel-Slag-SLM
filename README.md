@@ -29,8 +29,9 @@ streamed event contract.
 ## Pipeline
 
 Papers flow through these stages in order. Each has a full guide in `docs/`; design decisions
-are in [docs/adr/](docs/adr/) and search scores in
-[docs/retrieval_experiments.md](docs/retrieval_experiments.md).
+are in [docs/adr/](docs/adr/), search scores in
+[docs/retrieval_experiments.md](docs/retrieval_experiments.md) and answer scores in
+[docs/answer_evaluation.md](docs/answer_evaluation.md).
 
 ### Find papers
 
